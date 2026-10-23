@@ -3,6 +3,7 @@ import { GameTimer, Player, WorldCard } from '../types';
 import { WorldSection } from './WorldSection';
 import { PlayerCardItem } from './PlayerCardItem';
 import { RoundTimer } from './RoundTimer';
+import { useTheme } from '../themeContext';
 import { ChevronDown, ChevronUp, User, ShieldCheck, Skull, RefreshCw, Clock } from 'lucide-react';
 
 interface PlayerBoardProps {
@@ -20,6 +21,7 @@ export function PlayerBoard({
   onRefresh,
   isRefreshing = false,
 }: PlayerBoardProps) {
+  const theme = useTheme();
   // State for expanded players (default all expanded like in Streamlit)
   const [collapsedPlayers, setCollapsedPlayers] = useState<Record<string, boolean>>({});
 
@@ -46,8 +48,8 @@ export function PlayerBoard({
       <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 shadow-md backdrop-blur-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-              <span>🪪</span> Табло игроков «Бункер IT»
+            <h1 className="theme-display text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
+              <span>{theme.icon}</span> Табло игроков «{theme.name}»
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
               Здесь видны все игроки. Содержимое характеристик появляется в реальном времени, когда ведущий открывает карту.

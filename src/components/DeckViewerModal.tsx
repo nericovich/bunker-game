@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { X, Search, Layers, BookOpen } from 'lucide-react';
 import { CARD_COLORS } from '../types';
+import { ThemeId, THEMES } from '../themes';
 
 interface DeckViewerModalProps {
   isOpen: boolean;
   onClose: () => void;
+  deckId: ThemeId;
 }
 
-export function DeckViewerModal({ isOpen, onClose }: DeckViewerModalProps) {
+export function DeckViewerModal({ isOpen, onClose, deckId }: DeckViewerModalProps) {
   const [deck, setDeck] = useState<Record<string, Array<{ category: string; title: string; description: string }>>>({});
   const [selectedCategory, setSelectedCategory] = useState<string>('Все');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -16,7 +18,8 @@ export function DeckViewerModal({ isOpen, onClose }: DeckViewerModalProps) {
   useEffect(() => {
     if (!isOpen) return;
 
-    fetch('/api/deck/all')
+    setLoading(true);
+    fetch(`/api/deck/all?deck=${deckId}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.deck) setDeck(data.deck);
@@ -26,7 +29,7 @@ export function DeckViewerModal({ isOpen, onClose }: DeckViewerModalProps) {
         console.error('Failed to load deck', err);
         setLoading(false);
       });
-  }, [isOpen]);
+  }, [isOpen, deckId]);
 
   if (!isOpen) return null;
 
@@ -53,7 +56,7 @@ export function DeckViewerModal({ isOpen, onClose }: DeckViewerModalProps) {
           <div className="flex items-center gap-2.5">
             <BookOpen className="w-5 h-5 text-rose-400" />
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Колода карт «Бункер IT»</h2>
+              <h2 className="text-base sm:text-lg font-bold">Колода карт «{THEMES[deckId].name}»</h2>
               <p className="text-xs text-slate-400">Всего 300 карт по 10 категориям</p>
             </div>
           </div>

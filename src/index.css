@@ -1,1 +1,237 @@
 @import "tailwindcss";
+
+/*
+ * Хэллоуинская тема. Утилиты Tailwind v4 читают цвета из переменных --color-*,
+ * поэтому достаточно переопределить палитру: slate → ночной фиолетовый,
+ * rose (основной акцент) → тыквенный оранжевый, pink (перки) → ведьмин фиолетовый.
+ */
+:root[data-theme="halloween"] {
+  color-scheme: dark;
+
+  --color-slate-50: #faf7fc;
+  --color-slate-100: #f2ecf6;
+  --color-slate-200: #e3d9ec;
+  --color-slate-300: #cbbdd8;
+  --color-slate-400: #a896b9;
+  --color-slate-500: #806c94;
+  --color-slate-600: #5d4a70;
+  --color-slate-700: #412f53;
+  --color-slate-800: #2b1d3a;
+  --color-slate-900: #1a1025;
+  --color-slate-950: #0d0713;
+
+  --color-rose-50: #fff7ed;
+  --color-rose-100: #ffedd5;
+  --color-rose-200: #fed7aa;
+  --color-rose-300: #fdba74;
+  --color-rose-400: #fb923c;
+  --color-rose-500: #f97316;
+  --color-rose-600: #dd5a0b;
+  --color-rose-700: #c2410c;
+  --color-rose-800: #9a3412;
+  --color-rose-900: #7c2d12;
+  --color-rose-950: #3d1406;
+
+  --color-pink-200: #e9d5ff;
+  --color-pink-300: #d8b4fe;
+  --color-pink-400: #c084fc;
+  --color-pink-500: #a855f7;
+  --color-pink-600: #9333ea;
+  --color-pink-700: #7e22ce;
+  --color-pink-800: #6b21a8;
+  --color-pink-900: #581c87;
+  --color-pink-950: #2e0a4a;
+
+  /* Цвета категорий карт (см. CARD_COLORS в types.ts) */
+  --cat-profession: #7c3aed;
+  --cat-biology: #4d7c0f;
+  --cat-health: #b91c1c;
+  --cat-hobby: #c2410c;
+  --cat-baggage: #57534e;
+  --cat-fact: #0f766e;
+  --cat-perk: #a21caf;
+  --cat-apocalypse: #9f1239;
+  --cat-bunker: #6d28d9;
+  --cat-threat: #a16207;
+
+  /* Карты мира (см. WorldSection) */
+  --world-apocalypse-accent: #ea580c;
+  --world-apocalypse-label: #fdba74;
+  --world-bunker-accent: #8b5cf6;
+  --world-bunker-label: #c4b5fd;
+  --world-threat-accent: #84cc16;
+  --world-threat-label: #d9f99d;
+}
+
+:root[data-theme="halloween"] body {
+  background-color: #0d0713;
+}
+
+:root[data-theme="halloween"] .theme-display {
+  font-family: "Rubik Wet Paint", ui-sans-serif, system-ui, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Декор ---------- */
+
+.hw-decor {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hw-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 45% at 85% 8%, rgb(249 115 22 / 0.10), transparent 70%),
+    radial-gradient(ellipse 70% 50% at 10% 100%, rgb(126 34 206 / 0.18), transparent 70%);
+}
+
+.hw-moon {
+  position: absolute;
+  top: 84px;
+  right: 6%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 35%, rgb(0 0 0 / 0.10) 0 9%, transparent 10%),
+    radial-gradient(circle at 62% 60%, rgb(0 0 0 / 0.08) 0 13%, transparent 14%),
+    radial-gradient(circle at 70% 28%, rgb(0 0 0 / 0.07) 0 6%, transparent 7%),
+    radial-gradient(circle at 40% 40%, #fff7d6, #fde68a 60%, #f59e0b);
+  box-shadow: 0 0 60px 18px rgb(253 230 138 / 0.18), 0 0 160px 60px rgb(249 115 22 / 0.08);
+  opacity: 0.85;
+}
+
+.hw-bat {
+  position: absolute;
+  left: 0;
+  color: #050208;
+  filter: drop-shadow(0 0 6px rgb(249 115 22 / 0.25));
+  animation-name: hw-fly;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.hw-bat-wings {
+  display: block;
+  width: 100%;
+  animation: hw-flap 0.32s ease-in-out infinite alternate;
+}
+
+.hw-web {
+  position: absolute;
+  top: 56px;
+  width: 190px;
+  height: 190px;
+  color: rgb(203 189 216 / 0.16);
+}
+
+.hw-web-left {
+  left: 0;
+}
+
+.hw-web-right {
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.hw-spider {
+  animation: hw-dangle 5s ease-in-out infinite;
+  transform-origin: 104px 40px;
+}
+
+.hw-fog {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -40px;
+  height: 180px;
+  background:
+    radial-gradient(ellipse 40% 60% at 20% 70%, rgb(203 189 216 / 0.08), transparent 70%),
+    radial-gradient(ellipse 35% 55% at 60% 80%, rgb(203 189 216 / 0.07), transparent 70%),
+    radial-gradient(ellipse 30% 50% at 90% 70%, rgb(203 189 216 / 0.06), transparent 70%);
+  animation: hw-drift 18s ease-in-out infinite alternate;
+}
+
+.hw-pumpkin {
+  position: absolute;
+  bottom: 12px;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 18px rgb(249 115 22 / 0.35));
+}
+
+.hw-pumpkin-left {
+  left: 18px;
+}
+
+.hw-pumpkin-right {
+  right: 22px;
+}
+
+.hw-pumpkin-glow {
+  animation: hw-flicker 3.2s ease-in-out infinite;
+}
+
+@keyframes hw-fly {
+  0% { transform: translate(-80px, 0) rotate(-4deg); }
+  25% { transform: translate(25vw, 40px) rotate(6deg); }
+  50% { transform: translate(50vw, -10px) rotate(-6deg); }
+  75% { transform: translate(75vw, 30px) rotate(4deg); }
+  100% { transform: translate(calc(100vw + 80px), 0) rotate(-4deg); }
+}
+
+@keyframes hw-flap {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0.45); }
+}
+
+@keyframes hw-dangle {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(4deg) translateY(10px); }
+}
+
+@keyframes hw-drift {
+  from { transform: translateX(-3%); }
+  to { transform: translateX(3%); }
+}
+
+@keyframes hw-flicker {
+  0%, 100% { opacity: 1; }
+  40% { opacity: 0.75; }
+  45% { opacity: 0.95; }
+  60% { opacity: 0.6; }
+}
+
+/* На телефоне декор не должен перекрывать карточки */
+@media (max-width: 640px) {
+  .hw-moon {
+    width: 72px;
+    height: 72px;
+    top: 120px;
+  }
+  .hw-web {
+    width: 110px;
+    height: 110px;
+  }
+  .hw-pumpkin {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hw-bat,
+  .hw-bat-wings,
+  .hw-spider,
+  .hw-fog,
+  .hw-pumpkin-glow {
+    animation: none;
+  }
+  .hw-bat {
+    display: none;
+  }
+}

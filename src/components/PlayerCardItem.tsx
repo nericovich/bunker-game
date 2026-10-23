@@ -63,7 +63,7 @@ export function PlayerCardItem({
           ? 'bg-slate-900/90 border border-slate-700/80 shadow-sm'
           : 'bg-slate-950/70 border border-slate-800 border-dashed opacity-85'
       } ${isPerk ? 'border-r-4' : ''}`}
-      style={isPerk ? { borderRightColor: '#db2777' } : {}}
+      style={isPerk ? { borderRightColor: CARD_COLORS['Перк'] } : {}}
     >
       {/* Top Header: Badge + Host Actions */}
       <div className="flex items-center justify-between gap-2 mb-1.5">

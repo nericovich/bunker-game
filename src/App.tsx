@@ -7,7 +7,10 @@ import { HostLogin } from './components/HostLogin';
 import { DeckViewerModal } from './components/DeckViewerModal';
 import { GameRulesModal } from './components/GameRulesModal';
 import { RoundTimer } from './components/RoundTimer';
+import { HalloweenDecor } from './components/HalloweenDecor';
 import { BookCheck, AlertCircle, Sparkles } from 'lucide-react';
+import { isThemeId, ThemeId, THEMES } from './themes';
+import { ThemeContext, readCachedTheme, cacheTheme } from './themeContext';
 
 export default function App() {
   const [role, setRole] = useState<Role>('player');
@@ -16,6 +19,7 @@ export default function App() {
   });
 
   const [session, setSession] = useState<GameSession | null>(null);
+  const [theme, setTheme] = useState<ThemeId>(readCachedTheme);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +38,7 @@ export default function App() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setSession(data.session);
+      if (isThemeId(data.theme)) setTheme(data.theme);
       lastGenIdRef.current = data.session?.generation_id || null;
       setError(null);
     } catch (err: any) {
@@ -57,6 +62,7 @@ export default function App() {
       fetch('/api/session')
         .then((res) => res.json())
         .then((data) => {
+          if (isThemeId(data.theme)) setTheme(data.theme);
           setSession((prev) => {
             // Only update if changed
             if (JSON.stringify(prev) !== JSON.stringify(data.session)) {
@@ -70,6 +76,31 @@ export default function App() {
 
     return () => clearInterval(interval);
   }, []);
+
+  // Apply theme to the whole document (CSS palette overrides live in index.css)
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.title = `${THEMES[theme].name} — Панель ведущего и табло игроков`;
+    cacheTheme(theme);
+  }, [theme]);
+
+  // Host switches theme for all players
+  const handleChangeTheme = async (next: ThemeId) => {
+    const prevTheme = theme;
+    setTheme(next);
+    try {
+      const res = await fetch('/api/settings/theme', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: next }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      console.error('Failed to change theme', e);
+      setTheme(prevTheme);
+      setError('Не удалось сменить оформление');
+    }
+  };
 
   // Host Login
   const handleHostLogin = async (password: string): Promise<boolean> => {
@@ -313,7 +344,10 @@ export default function App() {
   };
 
   return (
+    <ThemeContext.Provider value={THEMES[theme]}>
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white">
+      {theme === 'halloween' && <HalloweenDecor />}
+
       {/* Top Navbar */}
       <Header
         role={role}
@@ -341,7 +375,7 @@ export default function App() {
       )}
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
+      <main className="relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-200 text-xs flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -376,6 +410,8 @@ export default function App() {
               onPlayerCardsAll={handlePlayerCardsAll}
               onUpdateSession={handleUpdateSession}
               onUpdateTimer={handleUpdateTimer}
+              theme={theme}
+              onChangeTheme={handleChangeTheme}
             />
           )
         ) : (
@@ -387,7 +423,7 @@ export default function App() {
               </div>
               <h2 className="text-xl font-bold text-white mb-2">Партия ещё не создана</h2>
               <p className="text-xs sm:text-sm text-slate-400 mb-6 leading-relaxed">
-                Подождите, пока ведущий сгенерирует стол с колодой IT-карт. Если вы ведущий, перейдите в режим ведущего для запуска игры.
+                {THEMES[theme].playersWaitText} Если вы ведущий, перейдите в режим ведущего для запуска игры.
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
                 <button
@@ -418,9 +454,9 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="mt-auto border-t border-slate-900 py-4 text-center text-xs text-slate-600">
+      <footer className="relative z-10 mt-auto border-t border-slate-900 py-4 text-center text-xs text-slate-600">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>Настольная игра «Бункер IT» · Версия на 300 карт</span>
+          <span>Настольная игра «{THEMES[theme].name}» · Версия на 300 карт</span>
           <div className="flex items-center gap-3">
             <button
               onClick={() => setShowRulesModal(true)}
@@ -442,6 +478,7 @@ export default function App() {
       <DeckViewerModal
         isOpen={showDeckModal}
         onClose={() => setShowDeckModal(false)}
+        deckId={session ? session.deckId ?? 'it' : theme}
       />
 
       <GameRulesModal
@@ -449,5 +486,6 @@ export default function App() {
         onClose={() => setShowRulesModal(false)}
       />
     </div>
+    </ThemeContext.Provider>
   );
 }

@@ -1,4 +1,5 @@
 import { Player, Card, GameSession } from '../types';
+import { THEMES } from '../themes';
 
 /**
  * Copies text to the clipboard with robust fallbacks for iframes and older browsers.
@@ -40,6 +41,10 @@ const CATEGORY_EMOJI: Record<string, string> = {
   'Факт': '💡',
 };
 
+function gameTitle(session?: GameSession | null): string {
+  return THEMES[session?.deckId ?? 'it'].name.toUpperCase();
+}
+
 /**
  * Formats a single card into a clean text snippet.
  */
@@ -55,7 +60,7 @@ export function formatSingleCard(card: Card): string {
 export function formatPlayerDossier(player: Player, session?: GameSession | null): string {
   const lines: string[] = [];
 
-  lines.push(`🪪 БУНКЕР IT — ДОСЬЕ ИГРОКА: ${player.name}`);
+  lines.push(`🪪 ${gameTitle(session)} — ДОСЬЕ ИГРОКА: ${player.name}`);
   if (session?.generation_id) {
     lines.push(`Партия #${session.generation_id}`);
   }
@@ -95,7 +100,7 @@ export function formatPlayerDossier(player: Player, session?: GameSession | null
 export function formatAllPlayersDossier(players: Player[], session?: GameSession | null): string {
   const header = [
     '====================================================',
-    `🤖 БУНКЕР IT — ПОЛНАЯ РАЗДАЧА КАРТ НА ВСЕХ ИГРОКОВ (${players.length} чел.)`,
+    `${THEMES[session?.deckId ?? 'it'].icon} ${gameTitle(session)} — ПОЛНАЯ РАЗДАЧА КАРТ НА ВСЕХ ИГРОКОВ (${players.length} чел.)`,
     session?.generation_id ? `Партия #${session.generation_id}` : '',
     '====================================================',
     '',

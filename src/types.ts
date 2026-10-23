@@ -1,3 +1,5 @@
+import type { ThemeId } from './themes';
+
 export interface Card {
   id: string;
   label: string;
@@ -48,6 +50,7 @@ export interface GameTimer {
 export interface GameSession {
   generation_id: number;
   createdAt: string;
+  deckId?: ThemeId;
   playerCount: number;
   perksPerPlayer: number;
   world: WorldCard[];
@@ -63,17 +66,18 @@ export interface DeckCard {
 
 export type Role = 'player' | 'host';
 
+// Цвета задаются CSS-переменными темы (см. index.css); значение после запятой — цвет IT-темы
 export const CARD_COLORS: Record<string, string> = {
-  'Профессия': '#2563eb', // Blue
-  'Биология': '#059669',  // Emerald
-  'Здоровье': '#d97706',  // Amber
-  'Хобби': '#7c3aed',     // Purple
-  'Багаж': '#475569',     // Slate
-  'Факт': '#0891b2',      // Cyan
-  'Перк': '#db2777',      // Pink
-  'Апокалипсис': '#e11d48', // Rose
-  'Бункер': '#3b82f6',    // Sky
-  'Угроза': '#f59e0b',    // Orange
+  'Профессия': 'var(--cat-profession, #2563eb)', // Blue
+  'Биология': 'var(--cat-biology, #059669)',     // Emerald
+  'Здоровье': 'var(--cat-health, #d97706)',      // Amber
+  'Хобби': 'var(--cat-hobby, #7c3aed)',          // Purple
+  'Багаж': 'var(--cat-baggage, #475569)',        // Slate
+  'Факт': 'var(--cat-fact, #0891b2)',            // Cyan
+  'Перк': 'var(--cat-perk, #db2777)',            // Pink
+  'Апокалипсис': 'var(--cat-apocalypse, #e11d48)', // Rose
+  'Бункер': 'var(--cat-bunker, #3b82f6)',        // Sky
+  'Угроза': 'var(--cat-threat, #f59e0b)',        // Orange
 };
 
 export const FORBIDDEN_PERK_ACTIONS = [

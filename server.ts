@@ -3,15 +3,20 @@ import path from 'path';
 import fs from 'fs';
 import { createServer as createViteServer } from 'vite';
 import { cardsDeck as embeddedCardsDeck } from './src/data/cardsData.ts';
+import halloweenCardsDeck from './src/data/cardsHalloween.json' with { type: 'json' };
+import { DEFAULT_THEME, isThemeId, ThemeId } from './src/themes.ts';
 
 const appDir = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
 const PORT = Number(process.env.PORT) || 3000;
 const dataDir = process.env.DATA_DIR || process.cwd();
 const STATE_FILE = path.join(dataDir, '.bunker_session.json');
+const SETTINGS_FILE = path.join(dataDir, '.bunker_settings.json');
 const GM_PASSWORD = process.env.BUNKER_GM_PASSWORD || 'YA2077';
 
+type Deck = Record<string, Array<{ category: string; title: string; description: string }>>;
+
 // Load cards deck with embedded fallback so Docker/VPS/Cloud Run never fail
-let cardsDeck: Record<string, Array<{ category: string; title: string; description: string }>> = {
+let cardsDeck: Deck = {
   ...embeddedCardsDeck,
 };
 
@@ -40,6 +45,32 @@ for (const p of candidatePaths) {
 
 console.log('[Bunker IT] Active cards deck categories:', Object.keys(cardsDeck).length);
 
+const decks: Record<ThemeId, Deck> = {
+  it: cardsDeck,
+  halloween: halloweenCardsDeck,
+};
+
+// Sessions created before themes existed have no deckId and use the IT deck
+function deckOf(session: any): Deck {
+  return isThemeId(session?.deckId) ? decks[session.deckId] : decks.it;
+}
+
+function loadTheme(): ThemeId {
+  try {
+    if (fs.existsSync(SETTINGS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf-8'));
+      if (isThemeId(parsed?.theme)) return parsed.theme;
+    }
+  } catch (e) {
+    console.error('[Bunker IT] Failed to read settings:', e);
+  }
+  return DEFAULT_THEME;
+}
+
+function saveTheme(theme: ThemeId) {
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ theme }, null, 2), 'utf-8');
+}
+
 // Helper to load session
 function loadSession() {
   try {
@@ -58,7 +89,7 @@ function loadSession() {
       return parsed;
     } else {
       // Auto-initialize an initial game session so preview works immediately
-      const initial = generateGameSession(6, 2);
+      const initial = generateGameSession(6, 2, loadTheme());
       if (initial.players[0]?.cards[0]) initial.players[0].cards[0].revealed = true;
       if (initial.players[1]?.cards[0]) initial.players[1].cards[0].revealed = true;
       saveSession(initial);
@@ -89,8 +120,8 @@ function shuffleArray<T>(array: T[]): T[] {
   return result;
 }
 
-function getRandomCard(category: string) {
-  const pool = cardsDeck[category] || [];
+function getRandomCard(deck: Deck, category: string) {
+  const pool = deck[category] || [];
   if (!pool.length) {
     return { category, title: `${category} (Базовый)`, description: 'Информация засекречена' };
   }
@@ -125,8 +156,8 @@ function getUsedCardTitles(session: any): Record<string, Set<string>> {
 }
 
 // Draw a strictly unique card for a given category, ensuring no duplicates across players
-function drawUniqueCard(category: string, usedSet?: Set<string>): { category: string; title: string; description: string } {
-  const pool = cardsDeck[category] || [];
+function drawUniqueCard(deck: Deck, category: string, usedSet?: Set<string>): { category: string; title: string; description: string } {
+  const pool = deck[category] || [];
   if (!pool.length) {
     return { category, title: `${category} (Базовый)`, description: 'Информация засекречена' };
   }
@@ -148,17 +179,19 @@ function drawUniqueCard(category: string, usedSet?: Set<string>): { category: st
   return fallback;
 }
 
-function generateGameSession(playerCount: number, perksPerPlayer: number) {
+function generateGameSession(playerCount: number, perksPerPlayer: number, deckId: ThemeId) {
+  const deck = decks[deckId];
   const playerCategories = ['Профессия', 'Биология', 'Здоровье', 'Хобби', 'Багаж', 'Факт'];
   const genId = Math.floor(100000 + Math.random() * 900000);
 
-  const apocalypseCard = getRandomCard('Апокалипсис');
-  const bunkerCard = getRandomCard('Бункер');
-  const threatCard = getRandomCard('Угроза');
+  const apocalypseCard = getRandomCard(deck, 'Апокалипсис');
+  const bunkerCard = getRandomCard(deck, 'Бункер');
+  const threatCard = getRandomCard(deck, 'Угроза');
 
   const session = {
     generation_id: genId,
     createdAt: new Date().toISOString(),
+    deckId,
     playerCount,
     perksPerPlayer,
     world: [
@@ -214,7 +247,7 @@ function generateGameSession(playerCount: number, perksPerPlayer: number) {
     const cards: any[] = [];
     for (let cIdx = 0; cIdx < playerCategories.length; cIdx++) {
       const cat = playerCategories[cIdx];
-      const drawn = drawUniqueCard(cat, usedTitles[cat]);
+      const drawn = drawUniqueCard(deck, cat, usedTitles[cat]);
       cards.push({
         id: `p${pIdx + 1}_card${cIdx + 1}`,
         label: cat,
@@ -225,7 +258,7 @@ function generateGameSession(playerCount: number, perksPerPlayer: number) {
     }
 
     for (let perkNum = 0; perkNum < perksPerPlayer; perkNum++) {
-      const drawnPerk = drawUniqueCard('Перк', usedTitles['Перк']);
+      const drawnPerk = drawUniqueCard(deck, 'Перк', usedTitles['Перк']);
       cards.push({
         id: `p${pIdx + 1}_perk${perkNum + 1}`,
         label: `Перк ${perkNum + 1}`,
@@ -271,7 +304,22 @@ async function startServer() {
   // Get current game session
   app.get('/api/session', (req, res) => {
     const session = loadSession();
-    res.json({ session });
+    res.json({ session, theme: loadTheme() });
+  });
+
+  // Switch the visual theme for everyone; the matching deck is used for the next generated game
+  app.post('/api/settings/theme', (req, res) => {
+    const { theme } = req.body ?? {};
+    if (!isThemeId(theme)) {
+      return res.status(400).json({ error: 'Неизвестное оформление' });
+    }
+    try {
+      saveTheme(theme);
+      res.json({ theme });
+    } catch (err: any) {
+      console.error('[Bunker IT] Failed to save theme:', err);
+      res.status(500).json({ error: 'Не удалось сохранить оформление' });
+    }
   });
 
   // Generate new game session
@@ -280,7 +328,7 @@ async function startServer() {
       const playerCount = Math.max(2, Math.min(30, Number(req.body?.playerCount) || 6));
       const perksPerPlayer = Math.max(0, Math.min(5, Number(req.body?.perksPerPlayer) ?? 2));
 
-      const newSession = generateGameSession(playerCount, perksPerPlayer);
+      const newSession = generateGameSession(playerCount, perksPerPlayer, loadTheme());
       saveSession(newSession);
       res.json({ session: newSession });
     } catch (err: any) {
@@ -425,16 +473,18 @@ async function startServer() {
 
   // Deck statistics
   app.get('/api/deck', (req, res) => {
-    const categories = Object.keys(cardsDeck).map(cat => ({
+    const deck = isThemeId(req.query.deck) ? decks[req.query.deck] : deckOf(loadSession());
+    const categories = Object.keys(deck).map(cat => ({
       name: cat,
-      count: cardsDeck[cat].length,
+      count: deck[cat].length,
     }));
     res.json({ categories, totalCards: categories.reduce((sum, c) => sum + c.count, 0) });
   });
 
   // Full deck list for host viewer
   app.get('/api/deck/all', (req, res) => {
-    res.json({ deck: cardsDeck });
+    const deck = isThemeId(req.query.deck) ? decks[req.query.deck] : deckOf(loadSession());
+    res.json({ deck });
   });
 
   // Apply perk effect directly to the game session
@@ -470,7 +520,7 @@ async function startServer() {
 
     switch (action) {
       case 'reroll_threat': {
-        const newThreat = getRandomCard('Угроза');
+        const newThreat = getRandomCard(deckOf(session), 'Угроза');
         const threatCard = session.world.find((w: any) => w.id === 'world_threat');
         if (threatCard) {
           threatCard.title = newThreat.title;
@@ -487,7 +537,7 @@ async function startServer() {
         const target = session.players.find((p: any) => p.id === targetPlayerId);
         if (target && category) {
           const usedTitles = getUsedCardTitles(session);
-          const newCard = drawUniqueCard(category, usedTitles[category]);
+          const newCard = drawUniqueCard(deckOf(session), category, usedTitles[category]);
           const cardToReplace = target.cards.find((c: any) => c.label === category);
           if (cardToReplace) {
             cardToReplace.title = newCard.title;
@@ -528,7 +578,7 @@ async function startServer() {
           session.players.forEach((p: any) => {
             const card = p.cards.find((c: any) => c.label === category);
             if (card) {
-              const freshCard = drawUniqueCard(category, usedSet);
+              const freshCard = drawUniqueCard(deckOf(session), category, usedSet);
               card.title = freshCard.title;
               card.description = freshCard.description;
               card.revealed = true;
@@ -612,6 +662,7 @@ async function startServer() {
       }
 
       const playerCategories = ['Профессия', 'Биология', 'Здоровье', 'Хобби', 'Багаж', 'Факт'];
+      const deck = deckOf(session);
       const perksCount = session.perksPerPlayer ?? 2;
 
       // Find all currently held card titles to prevent any overlap
@@ -625,7 +676,7 @@ async function startServer() {
       const cards: any[] = [];
       for (let cIdx = 0; cIdx < playerCategories.length; cIdx++) {
         const cat = playerCategories[cIdx];
-        const drawn = drawUniqueCard(cat, usedTitles[cat]);
+        const drawn = drawUniqueCard(deck, cat, usedTitles[cat]);
         cards.push({
           id: `${newPlayerId}_card${cIdx + 1}`,
           label: cat,
@@ -636,7 +687,7 @@ async function startServer() {
       }
 
       for (let perkNum = 0; perkNum < perksCount; perkNum++) {
-        const drawnPerk = drawUniqueCard('Перк', usedTitles['Перк']);
+        const drawnPerk = drawUniqueCard(deck, 'Перк', usedTitles['Перк']);
         cards.push({
           id: `${newPlayerId}_perk${perkNum + 1}`,
           label: `Перк ${perkNum + 1}`,

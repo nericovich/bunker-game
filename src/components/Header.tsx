@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GameTimer, Role } from '../types';
 import { Shield, BookOpen, Clock, RefreshCw, Radio, Lock } from 'lucide-react';
+import { useTheme } from '../themeContext';
 
 interface HeaderProps {
   role: Role;
@@ -26,6 +27,7 @@ export function Header({
   timer,
 }: HeaderProps) {
   const isHost = role === 'host';
+  const theme = useTheme();
   const [displaySeconds, setDisplaySeconds] = useState<number>(60);
 
   useEffect(() => {
@@ -54,12 +56,12 @@ export function Header({
         {/* Brand */}
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center font-black text-white shadow-lg shadow-rose-950/50">
-            <span className="text-lg">🤖</span>
+            <span className="text-lg">{theme.icon}</span>
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-black text-lg text-white tracking-wider">
-                БУНКЕР <span className="text-rose-500">IT</span>
+              <span className="theme-display font-black text-lg text-white tracking-wider">
+                БУНКЕР <span className="text-rose-500">{theme.brandAccent}</span>
               </span>
               <span className="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 hidden sm:inline-block">
                 v2.0

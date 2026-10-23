@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, ShieldAlert, Users, Award, BookCheck } from 'lucide-react';
+import { useTheme } from '../themeContext';
 
 interface GameRulesModalProps {
   isOpen: boolean;
@@ -7,6 +8,7 @@ interface GameRulesModalProps {
 }
 
 export function GameRulesModal({ isOpen, onClose }: GameRulesModalProps) {
+  const theme = useTheme();
   if (!isOpen) return null;
 
   return (
@@ -15,7 +17,7 @@ export function GameRulesModal({ isOpen, onClose }: GameRulesModalProps) {
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <BookCheck className="w-5 h-5 text-rose-400" />
-            <h2 className="text-lg font-bold">Правила игры «Бункер IT»</h2>
+            <h2 className="text-lg font-bold">Правила игры «{theme.name}»</h2>
           </div>
           <button
             onClick={onClose}
@@ -31,9 +33,7 @@ export function GameRulesModal({ isOpen, onClose }: GameRulesModalProps) {
               <ShieldAlert className="w-4 h-4 text-rose-400" />
               Цель игры
             </h3>
-            <p>
-              Наступил техногенный IT-апокалипсис. На спасительном сервере / в бункере строго ограничено число мест (обычно половина игроков). Ваша цель — доказать команде, что ваши навыки, стек, опыт и перки жизненно необходимы для восстановления IT-инфраструктуры цивилизации.
-            </p>
+            <p>{theme.rulesGoal}</p>
           </div>
 
           <div>

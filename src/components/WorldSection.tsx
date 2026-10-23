@@ -62,14 +62,14 @@ export function WorldSection({ worldCards, role, onToggleReveal }: WorldSectionP
             <div
               key={card.id}
               className="relative bg-slate-900/90 border-l-4 rounded-xl p-4 shadow-md transition-all hover:shadow-lg backdrop-blur-sm"
-              style={{ borderLeftColor: card.accent_color }}
+              style={{ borderLeftColor: `var(--${card.id.replace('_', '-')}-accent, ${card.accent_color})` }}
             >
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
                   {getIcon(card.id)}
                   <span
                     className="text-xs font-bold uppercase tracking-wider"
-                    style={{ color: card.label_color }}
+                    style={{ color: `var(--${card.id.replace('_', '-')}-label, ${card.label_color})` }}
                   >
                     {card.label}
                   </span>

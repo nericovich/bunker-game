@@ -27,7 +27,9 @@ import {
   Copy,
   Send,
   FileText,
+  Palette,
 } from 'lucide-react';
+import { ThemeId, THEMES } from '../themes';
 
 interface HostPanelProps {
   session: GameSession | null;
@@ -41,6 +43,8 @@ interface HostPanelProps {
     action: 'start' | 'pause' | 'reset' | 'set_time' | 'add_time',
     payload?: { initialSeconds?: number; remainingSeconds?: number; deltaSeconds?: number; startImmediately?: boolean }
   ) => Promise<void>;
+  theme: ThemeId;
+  onChangeTheme: (theme: ThemeId) => Promise<void>;
 }
 
 export function HostPanel({
@@ -52,7 +56,11 @@ export function HostPanel({
   onPlayerCardsAll,
   onUpdateSession,
   onUpdateTimer,
+  theme,
+  onChangeTheme,
 }: HostPanelProps) {
+  const themeInfo = THEMES[theme];
+  const sessionDeck: ThemeId = session?.deckId ?? 'it';
   const [playerCount, setPlayerCount] = useState<number>(session?.playerCount || 6);
   const [perksPerPlayer, setPerksPerPlayer] = useState<number>(session?.perksPerPlayer ?? 2);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -281,11 +289,11 @@ export function HostPanel({
                 Пароль активен
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1 flex items-center gap-2">
-              <span>🤖</span> Панель ведущего «Бункер IT»
+            <h1 className="theme-display text-xl sm:text-2xl font-black text-white tracking-tight mt-1 flex items-center gap-2">
+              <span>{themeInfo.icon}</span> Панель ведущего «{themeInfo.name}»
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
-              Система выдаёт карты из IT-колоды (300 карт). Ведущий управляет раскрытием характеристик на общем табло по ходу раундов.
+              Система выдаёт карты из набора «{themeInfo.deckName}» (300 карт). Ведущий управляет раскрытием характеристик на общем табло по ходу раундов.
             </p>
           </div>
 
@@ -352,6 +360,56 @@ export function HostPanel({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Theme & deck switcher */}
+        <div className="mt-4 pt-4 border-t border-slate-800">
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
+            <div className="md:w-64 shrink-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                <Palette className="w-4 h-4 text-rose-400" />
+                <span>Оформление и набор карт</span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Оформление меняется сразу у всех игроков, набор карт — со следующей раздачи.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 md:max-w-lg" role="radiogroup" aria-label="Оформление">
+              {Object.values(THEMES).map((t) => {
+                const isActive = t.id === theme;
+                return (
+                  <button
+                    key={t.id}
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => !isActive && onChangeTheme(t.id)}
+                    className={`px-3 py-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-rose-950/50 border-rose-500 text-white shadow-md'
+                        : 'bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="text-xl leading-none">{t.icon}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-bold truncate">{t.name}</span>
+                      <span className="block text-[11px] text-slate-400">{t.deckName}</span>
+                    </span>
+                    {isActive && <Check className="w-4 h-4 text-rose-400 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {session && sessionDeck !== theme && (
+            <div className="mt-3 p-2.5 rounded-lg bg-amber-950/50 border border-amber-800/60 text-amber-200 text-xs flex items-start gap-2">
+              <Info className="w-4 h-4 text-amber-400 shrink-0 mt-px" />
+              <span>
+                Текущая партия разыграна картами «{THEMES[sessionDeck].name}». Нажмите «Перераздать партию», чтобы получить карты «{themeInfo.name}».
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
