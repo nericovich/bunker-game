@@ -30,6 +30,8 @@ import {
   Palette,
 } from 'lucide-react';
 import { ThemeId, THEMES } from '../themes';
+import { apiPost } from '../api';
+import { MAX_NAME_LENGTH } from '../game/engine';
 
 interface HostPanelProps {
   session: GameSession | null;
@@ -39,6 +41,8 @@ interface HostPanelProps {
   onToggleCard: (cardId: string, revealed?: boolean, perkUsed?: boolean) => Promise<void>;
   onPlayerCardsAll: (playerId: string, revealed: boolean) => Promise<void>;
   onUpdateSession: (updatedSession: GameSession) => Promise<void>;
+  // Партия, которую сервер уже сохранил и вернул в ответе
+  onSessionReceived: (session: GameSession) => void;
   onUpdateTimer?: (
     action: 'start' | 'pause' | 'reset' | 'set_time' | 'add_time',
     payload?: { initialSeconds?: number; remainingSeconds?: number; deltaSeconds?: number; startImmediately?: boolean }
@@ -55,6 +59,7 @@ export function HostPanel({
   onToggleCard,
   onPlayerCardsAll,
   onUpdateSession,
+  onSessionReceived,
   onUpdateTimer,
   theme,
   onChangeTheme,
@@ -97,18 +102,9 @@ export function HostPanel({
     if (!session) return;
     try {
       setIsAddingPlayer(true);
-      const res = await fetch('/api/players/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newPlayerName.trim() || undefined }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Не удалось добавить игрока');
-      }
-      const data = await res.json();
+      const data = await apiPost('/api/players/add', { name: newPlayerName.trim() || undefined });
       if (data.session) {
-        await onUpdateSession(data.session);
+        onSessionReceived(data.session);
         setActionNotice(`Игрок «${data.newPlayer?.name || 'Новый игрок'}» успешно добавлен с уникальным набором карт!`);
         setNewPlayerName('');
         setIsAddPlayerModalOpen(false);
@@ -128,18 +124,9 @@ export function HostPanel({
     }
     try {
       setIsRemovingPlayerId(player.id);
-      const res = await fetch('/api/players/remove', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId: player.id }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Не удалось удалить игрока');
-      }
-      const data = await res.json();
+      const data = await apiPost('/api/players/remove', { playerId: player.id });
       if (data.session) {
-        await onUpdateSession(data.session);
+        onSessionReceived(data.session);
         setActionNotice(`Игрок «${player.name}» удалён из партии.`);
       }
     } catch (err: any) {
@@ -219,37 +206,26 @@ export function HostPanel({
     category?: string;
     statusText?: string;
     cardId?: string;
+    usedPerkId?: string;
   }) => {
     try {
-      const res = await fetch('/api/perks/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (data.session) {
-        await onUpdateSession(data.session);
-      }
+      const data = await apiPost('/api/perks/apply', payload);
+      if (data.session) onSessionReceived(data.session);
       if (data.actionLog) {
         setActionNotice(data.actionLog);
         setTimeout(() => setActionNotice(null), 6000);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to apply perk:', e);
+      // Пробрасываем, чтобы модалка осталась открытой и ведущий мог поправить выбор
+      throw e;
     }
   };
 
   const handleRevokePerk = async (perkId: string) => {
     try {
-      const res = await fetch('/api/perks/undo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ perkId }),
-      });
-      const data = await res.json();
-      if (data.session) {
-        await onUpdateSession(data.session);
-      }
+      const data = await apiPost('/api/perks/undo', { perkId });
+      if (data.session) onSessionReceived(data.session);
       setActionNotice('Действие перка отозвано');
       setTimeout(() => setActionNotice(null), 3500);
     } catch (e) {
@@ -539,6 +515,7 @@ export function HostPanel({
                                 type="text"
                                 value={editingName}
                                 onChange={(e) => setEditingName(e.target.value)}
+                                maxLength={MAX_NAME_LENGTH}
                                 autoFocus
                                 className="px-2 py-1 bg-slate-900 border border-rose-500 rounded text-sm text-white focus:outline-none w-full max-w-[200px]"
                               />
@@ -728,6 +705,7 @@ export function HostPanel({
                   placeholder={`Игрок ${(session?.players?.length || 0) + 1}`}
                   value={newPlayerName}
                   onChange={(e) => setNewPlayerName(e.target.value)}
+                  maxLength={MAX_NAME_LENGTH}
                   onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
                   autoFocus
                   className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"

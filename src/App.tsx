@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { GameSession, Role } from './types';
 import { Header } from './components/Header';
 import { PlayerBoard } from './components/PlayerBoard';
@@ -11,12 +11,12 @@ import { HalloweenDecor } from './components/HalloweenDecor';
 import { BookCheck, AlertCircle, Sparkles } from 'lucide-react';
 import { isThemeId, ThemeId, THEMES } from './themes';
 import { ThemeContext, readCachedTheme, cacheTheme } from './themeContext';
+import { apiGet, apiPost, getGmToken, setGmToken, UNAUTHORIZED_EVENT } from './api';
 
 export default function App() {
   const [role, setRole] = useState<Role>('player');
-  const [isHostAuthenticated, setIsHostAuthenticated] = useState<boolean>(() => {
-    return sessionStorage.getItem('bunker_gm_auth') === 'true';
-  });
+  const [gmToken, setGmTokenState] = useState<string | null>(getGmToken);
+  const isHostAuthenticated = gmToken !== null;
 
   const [session, setSession] = useState<GameSession | null>(null);
   const [theme, setTheme] = useState<ThemeId>(readCachedTheme);
@@ -28,18 +28,16 @@ export default function App() {
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [showTimer, setShowTimer] = useState<boolean>(false);
 
-  const lastGenIdRef = useRef<number | null>(null);
+  const applyServerState = useCallback((data: { session?: GameSession | null; theme?: unknown }) => {
+    setSession(data.session ?? null);
+    if (isThemeId(data.theme)) setTheme(data.theme);
+  }, []);
 
-  // Fetch session
+  // Fetch session (ведущему сервер отдаёт закрытые карты, игрокам — нет)
   const fetchSession = useCallback(async (isManual = false) => {
     if (isManual) setIsRefreshing(true);
     try {
-      const res = await fetch('/api/session');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setSession(data.session);
-      if (isThemeId(data.theme)) setTheme(data.theme);
-      lastGenIdRef.current = data.session?.generation_id || null;
+      applyServerState(await apiGet('/api/session'));
       setError(null);
     } catch (err: any) {
       console.warn('Failed to fetch session', err);
@@ -48,33 +46,61 @@ export default function App() {
       setIsLoading(false);
       if (isManual) setIsRefreshing(false);
     }
-  }, []);
+  }, [applyServerState]);
 
-  // Initial load
+  // Live updates: сервер сам присылает партию после каждого изменения (Server-Sent Events).
+  // Переподключаемся при входе/выходе ведущего, чтобы получать нужный вариант данных.
   useEffect(() => {
     fetchSession();
-  }, [fetchSession]);
+    const source = new EventSource(gmToken ? `/api/events?token=${encodeURIComponent(gmToken)}` : '/api/events');
+    // После переподключения (например, сервер перезапустили со сменой пароля) токен мог устареть —
+    // тогда сервер прислал бы ведущему данные игрока без закрытых карт
+    let reconnecting = false;
+    source.onerror = () => {
+      reconnecting = true;
+    };
+    source.onopen = () => {
+      if (!reconnecting || !gmToken) return;
+      reconnecting = false;
+      apiGet('/api/auth/check').catch(() => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)));
+    };
+    source.onmessage = (event) => {
+      try {
+        applyServerState(JSON.parse(event.data));
+        setIsLoading(false);
+      } catch (e) {
+        console.warn('Bad event from server', e);
+      }
+    };
+    // Подстраховка на случай, если прокси обрывает поток незаметно
+    const fallback = setInterval(() => fetchSession(), 30_000);
+    return () => {
+      source.close();
+      clearInterval(fallback);
+    };
+  }, [gmToken, fetchSession, applyServerState]);
 
-  // Periodic polling for player & host sync
+  const handleHostLogout = useCallback(() => {
+    setGmToken(null);
+    setGmTokenState(null);
+    setRole('player');
+  }, []);
+
+  // Токен устарел (сменили пароль) — сервер ответил 401. Остаёмся в режиме ведущего: сразу появится форма входа
   useEffect(() => {
-    const interval = setInterval(() => {
-      // Background poll
-      fetch('/api/session')
-        .then((res) => res.json())
-        .then((data) => {
-          if (isThemeId(data.theme)) setTheme(data.theme);
-          setSession((prev) => {
-            // Only update if changed
-            if (JSON.stringify(prev) !== JSON.stringify(data.session)) {
-              return data.session;
-            }
-            return prev;
-          });
-        })
-        .catch(() => {});
-    }, 2500);
+    const onUnauthorized = () => {
+      setGmToken(null);
+      setGmTokenState(null);
+      setError('Вход ведущего больше не действителен — войдите снова');
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
 
-    return () => clearInterval(interval);
+  // Проверяем сохранённый токен при загрузке страницы
+  useEffect(() => {
+    if (!getGmToken()) return;
+    apiGet('/api/auth/check').catch(() => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)));
   }, []);
 
   // Apply theme to the whole document (CSS palette overrides live in index.css)
@@ -89,12 +115,7 @@ export default function App() {
     const prevTheme = theme;
     setTheme(next);
     try {
-      const res = await fetch('/api/settings/theme', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ theme: next }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await apiPost('/api/settings/theme', { theme: next });
     } catch (e) {
       console.error('Failed to change theme', e);
       setTheme(prevTheme);
@@ -102,31 +123,25 @@ export default function App() {
     }
   };
 
-  // Host Login
-  const handleHostLogin = async (password: string): Promise<boolean> => {
+  // Host Login: возвращает текст ошибки или null при успехе
+  const handleHostLogin = async (password: string): Promise<string | null> => {
     try {
       const res = await fetch('/api/auth/gm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       });
-      const data = await res.json();
-      if (data.success) {
-        setIsHostAuthenticated(true);
-        sessionStorage.setItem('bunker_gm_auth', 'true');
-        return true;
+      const data = await res.json().catch(() => ({}));
+      if (data.success && typeof data.token === 'string') {
+        setGmToken(data.token);
+        setGmTokenState(data.token);
+        return null;
       }
-      return false;
+      return data.error || 'Неверный пароль ведущего. Попробуйте еще раз.';
     } catch (e) {
       console.error(e);
-      return false;
+      return 'Не удалось связаться с сервером';
     }
-  };
-
-  const handleHostLogout = () => {
-    setIsHostAuthenticated(false);
-    sessionStorage.removeItem('bunker_gm_auth');
-    setRole('player');
   };
 
   // Generate session
@@ -134,16 +149,7 @@ export default function App() {
     try {
       setIsRefreshing(true);
       setError(null);
-      const res = await fetch('/api/session/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerCount, perksPerPlayer }),
-      });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `HTTP ${res.status}`);
-      }
-      const data = await res.json();
+      const data = await apiPost('/api/session/generate', { playerCount, perksPerPlayer });
       if (data.session) {
         setSession(data.session);
         setError(null);
@@ -162,7 +168,7 @@ export default function App() {
   const handleClearSession = async () => {
     try {
       setIsRefreshing(true);
-      await fetch('/api/session/clear', { method: 'POST' });
+      await apiPost('/api/session/clear');
       setSession(null);
     } catch (e) {
       console.error(e);
@@ -200,12 +206,7 @@ export default function App() {
     });
 
     try {
-      const res = await fetch('/api/session/toggle-card', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cardId, revealed, perkUsed }),
-      });
-      const data = await res.json();
+      const data = await apiPost('/api/session/toggle-card', { cardId, revealed, perkUsed });
       if (data.session) setSession(data.session);
     } catch (e) {
       console.error('Failed to toggle card', e);
@@ -231,12 +232,7 @@ export default function App() {
     });
 
     try {
-      const res = await fetch('/api/session/player-cards-all', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId, revealed }),
-      });
-      const data = await res.json();
+      const data = await apiPost('/api/session/player-cards-all', { playerId, revealed });
       if (data.session) setSession(data.session);
     } catch (e) {
       console.error(e);
@@ -248,12 +244,7 @@ export default function App() {
   const handleUpdateSession = async (updatedSession: GameSession) => {
     setSession(updatedSession);
     try {
-      const res = await fetch('/api/session/update', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session: updatedSession }),
-      });
-      const data = await res.json();
+      const data = await apiPost('/api/session/update', { session: updatedSession });
       if (data.session) setSession(data.session);
     } catch (e) {
       console.error('Failed to update session', e);
@@ -325,18 +316,13 @@ export default function App() {
     });
 
     try {
-      const res = await fetch('/api/session/timer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action,
-          initialSeconds: payload?.initialSeconds,
-          remainingSeconds: payload?.remainingSeconds,
-          deltaSeconds: payload?.deltaSeconds,
-          startImmediately: payload?.startImmediately,
-        }),
+      const data = await apiPost('/api/session/timer', {
+        action,
+        initialSeconds: payload?.initialSeconds,
+        remainingSeconds: payload?.remainingSeconds,
+        deltaSeconds: payload?.deltaSeconds,
+        startImmediately: payload?.startImmediately,
       });
-      const data = await res.json();
       if (data.session) setSession(data.session);
     } catch (e) {
       console.error('Failed to sync timer with server', e);
@@ -409,6 +395,7 @@ export default function App() {
               onToggleCard={handleToggleCard}
               onPlayerCardsAll={handlePlayerCardsAll}
               onUpdateSession={handleUpdateSession}
+              onSessionReceived={setSession}
               onUpdateTimer={handleUpdateTimer}
               theme={theme}
               onChangeTheme={handleChangeTheme}

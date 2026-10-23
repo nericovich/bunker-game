@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Card, GameSession, Player } from '../types';
 import { getPerkConfig, PerkConfig } from '../utils/perkRules';
+import { MAX_STATUS_LENGTH } from '../game/engine';
 import { X, Sparkles, Check, AlertCircle, ArrowRightLeft, UserX, RefreshCw } from 'lucide-react';
 
 interface PerkActionModalProps {
@@ -17,6 +18,7 @@ interface PerkActionModalProps {
     category?: string;
     statusText?: string;
     cardId?: string;
+    usedPerkId?: string;
   }) => Promise<void>;
 }
 
@@ -53,6 +55,7 @@ export function PerkActionModal({
   const [selectedUsedPerkId, setSelectedUsedPerkId] = useState<string>('');
   const [selectedCardToReveal, setSelectedCardToReveal] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // List of all used perks across all players for undo/cancel perks (Ctrl+Z)
   const usedPerks: Array<{ perk: Card; owner: Player }> = [];
@@ -73,8 +76,21 @@ export function PerkActionModal({
   // Closed cards of target player (for debug logs / audit / merge)
   const closedCardsOfTarget = targetPlayer?.cards.filter((c) => !c.revealed) || [];
 
+  // Выбранная для вскрытия карта принадлежит прежней цели — при смене цели выбор сбрасывается
+  const changeTarget = (playerId: string) => {
+    setTargetPlayerId(playerId);
+    setSelectedCardToReveal('');
+  };
+
+  // Без обязательного выбора кнопка неактивна — иначе сервер ответил бы ошибкой
+  const missingChoice =
+    (config.requiresEliminatedTarget && !eliminatedPlayers.some((p) => p.id === targetPlayerId)) ||
+    (config.requiresUsedPerk && !selectedUsedPerkId) ||
+    (config.actionType === 'reveal_card' && !selectedCardToReveal);
+
   const handleExecute = async () => {
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       await onApplyPerk({
         perkId: perkCard.id,
@@ -88,10 +104,12 @@ export function PerkActionModal({
         category: config.requiresCategory || config.category ? selectedCategory : undefined,
         statusText: config.actionType === 'add_status' || config.actionType === 'add_timer' ? statusText : undefined,
         cardId: selectedCardToReveal || undefined,
+        usedPerkId: config.requiresUsedPerk ? selectedUsedPerkId : undefined,
       });
       onClose();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Error applying perk:', e);
+      setSubmitError(e?.message || 'Не удалось применить перк');
     } finally {
       setIsSubmitting(false);
     }
@@ -159,7 +177,7 @@ export function PerkActionModal({
               </label>
               <select
                 value={targetPlayerId}
-                onChange={(e) => setTargetPlayerId(e.target.value)}
+                onChange={(e) => changeTarget(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
               >
                 {session.players.map((p) => (
@@ -208,7 +226,7 @@ export function PerkActionModal({
               ) : (
                 <select
                   value={targetPlayerId}
-                  onChange={(e) => setTargetPlayerId(e.target.value)}
+                  onChange={(e) => changeTarget(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
                 >
                   <option value="">-- Выберите исключённого игрока --</option>
@@ -300,11 +318,19 @@ export function PerkActionModal({
                 type="text"
                 value={statusText}
                 onChange={(e) => setStatusText(e.target.value)}
+                maxLength={MAX_STATUS_LENGTH}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500"
               />
             </div>
           )}
         </div>
+
+        {submitError && (
+          <div className="mx-5 mb-3 p-3 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-300 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
 
         {/* Footer actions */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-2.5">
@@ -317,7 +343,7 @@ export function PerkActionModal({
 
           <button
             onClick={handleExecute}
-            disabled={isSubmitting}
+            disabled={isSubmitting || missingChoice}
             className="px-5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-4 h-4" />

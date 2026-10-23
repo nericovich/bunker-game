@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Lock, KeyRound, AlertCircle, ArrowLeft } from 'lucide-react';
 
 interface HostLoginProps {
-  onLogin: (password: string) => Promise<boolean>;
+  // Возвращает текст ошибки или null при успешном входе
+  onLogin: (password: string) => Promise<string | null>;
   onCancel: () => void;
 }
 
@@ -18,11 +19,11 @@ export function HostLogin({ onLogin, onCancel }: HostLoginProps) {
     setLoading(true);
     setError('');
 
-    const success = await onLogin(password);
+    const loginError = await onLogin(password);
     setLoading(false);
 
-    if (!success) {
-      setError('Неверный пароль ведущего. Попробуйте еще раз.');
+    if (loginError) {
+      setError(loginError);
     }
   };
 

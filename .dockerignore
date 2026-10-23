@@ -4,4 +4,9 @@ dist
 .gitignore
 .env
 .bunker_session.json
+.bunker_settings.json
 *.log
+*.xlsx
+# Серверные файлы деплоя: ключ туннеля не должен попадать в слои образа
+.tunnel
+compose.prod.yml

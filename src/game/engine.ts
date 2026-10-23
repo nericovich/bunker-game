@@ -1,0 +1,448 @@
+// Игровая логика без express и файлов: всё, что меняет партию, живёт здесь и покрыто тестами.
+import type { Card, GameSession, GameTimer, Player, WorldCard } from '../types';
+import type { ThemeId } from '../themes';
+import { Deck, DeckCard, MAX_PLAYERS, PERK_CATEGORY, PLAYER_CATEGORIES } from './deck';
+import { getPerkConfig, PERK_TIMER_MINUTES } from '../utils/perkRules';
+
+export type Random = () => number;
+
+// Ошибка в запросе ведущего (неверный игрок, категория и т.п.) — сервер отвечает 400
+export class GameError extends Error {}
+
+const DEFAULT_TIMER_SECONDS = 60;
+export const MAX_NAME_LENGTH = 40;
+export const MAX_STATUS_LENGTH = 120;
+
+// Строка из запроса: всё, что не строка, считается пустым
+function cleanText(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function shuffle<T>(items: T[], rand: Random): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+function fallbackCard(category: string): DeckCard {
+  return { category, title: `${category} (Базовый)`, description: 'Информация засекречена' };
+}
+
+export function getRandomCard(deck: Deck, category: string, rand: Random = Math.random): DeckCard {
+  const pool = deck[category] || [];
+  return pool[Math.floor(rand() * pool.length)] || fallbackCard(category);
+}
+
+// Названия карт, которые сейчас на руках у игроков, по категориям
+export function getUsedCardTitles(session: GameSession | null): Record<string, Set<string>> {
+  const used: Record<string, Set<string>> = {};
+  for (const category of [...PLAYER_CATEGORIES, PERK_CATEGORY]) used[category] = new Set();
+
+  for (const player of session?.players || []) {
+    for (const card of player.cards || []) {
+      const category = card.label.startsWith(PERK_CATEGORY) ? PERK_CATEGORY : card.label;
+      used[category]?.add(card.title);
+    }
+  }
+  return used;
+}
+
+// Карта без повторов среди игроков; если колода кончилась — случайная (повтор неизбежен)
+export function drawUniqueCard(deck: Deck, category: string, used?: Set<string>, rand: Random = Math.random): DeckCard {
+  const pool = deck[category] || [];
+  if (!pool.length) return fallbackCard(category);
+
+  const available = used ? pool.filter((c) => !used.has(c.title)) : pool;
+  if (!available.length) return getRandomCard(deck, category, rand);
+
+  const chosen = shuffle(available, rand)[0];
+  used?.add(chosen.title);
+  return chosen;
+}
+
+function cardFromDeck(id: string, label: string, drawn: DeckCard): Card {
+  const card: Card = { id, label, title: drawn.title, description: drawn.description, revealed: false };
+  if (drawn.category === PERK_CATEGORY) {
+    card.perk_used = false;
+    if (drawn.action) card.action = drawn.action;
+    if (drawn.actionCategory) card.actionCategory = drawn.actionCategory;
+    if (drawn.status) card.status = drawn.status;
+  }
+  return card;
+}
+
+function dealPlayerCards(deck: Deck, idPrefix: string, perksCount: number, used: Record<string, Set<string>>, rand: Random): Card[] {
+  const cards = PLAYER_CATEGORIES.map((category, i) =>
+    cardFromDeck(`${idPrefix}_card${i + 1}`, category, drawUniqueCard(deck, category, used[category], rand))
+  );
+  for (let n = 1; n <= perksCount; n++) {
+    cards.push(cardFromDeck(`${idPrefix}_perk${n}`, `${PERK_CATEGORY} ${n}`, drawUniqueCard(deck, PERK_CATEGORY, used[PERK_CATEGORY], rand)));
+  }
+  return cards;
+}
+
+function worldCard(id: string, label: string, drawn: DeckCard, accent: string, labelColor: string): WorldCard {
+  return { id, label, title: drawn.title, description: drawn.description, revealed: true, accent_color: accent, label_color: labelColor };
+}
+
+export function newTimer(seconds = DEFAULT_TIMER_SECONDS): GameTimer {
+  return { initialSeconds: seconds, remainingSeconds: seconds, endsAt: null, isRunning: false };
+}
+
+export function generateGameSession(
+  deck: Deck,
+  deckId: ThemeId,
+  playerCount: number,
+  perksPerPlayer: number,
+  rand: Random = Math.random
+): GameSession {
+  const count = Math.max(2, Math.min(MAX_PLAYERS, Math.floor(playerCount) || 6));
+  const perks = Math.max(0, Math.min(5, Math.floor(perksPerPlayer)));
+  const used = getUsedCardTitles(null);
+
+  const players: Player[] = [];
+  for (let i = 1; i <= count; i++) {
+    players.push({
+      id: `player_${i}`,
+      name: `Игрок ${i}`,
+      cards: dealPlayerCards(deck, `p${i}`, perks, used, rand),
+      isEliminated: false,
+      inBunker: false,
+      statuses: [],
+    });
+  }
+
+  return {
+    generation_id: Math.floor(100000 + rand() * 900000),
+    createdAt: new Date().toISOString(),
+    deckId,
+    playerCount: count,
+    perksPerPlayer: perks,
+    world: [
+      worldCard('world_apocalypse', '🚨 Апокалипсис', getRandomCard(deck, 'Апокалипсис', rand), '#e11d48', '#fda4af'),
+      worldCard('world_bunker', '🏢 Бункер', getRandomCard(deck, 'Бункер', rand), '#3b82f6', '#93c5fd'),
+      worldCard('world_threat', '⚠️ Угроза', getRandomCard(deck, 'Угроза', rand), '#f59e0b', '#fde047'),
+    ],
+    players,
+    timer: newTimer(),
+  };
+}
+
+export function addPlayer(session: GameSession, deck: Deck, name: unknown, rand: Random = Math.random): Player {
+  if (session.players.length >= MAX_PLAYERS) {
+    throw new GameError(`За столом уже ${MAX_PLAYERS} игроков — больше колода не позволяет`);
+  }
+  const id = `player_${Date.now()}_${Math.floor(rand() * 1000)}`;
+  const player: Player = {
+    id,
+    name: cleanText(name, MAX_NAME_LENGTH) || `Игрок ${session.players.length + 1}`,
+    cards: dealPlayerCards(deck, id, session.perksPerPlayer ?? 2, getUsedCardTitles(session), rand),
+    isEliminated: false,
+    inBunker: false,
+    statuses: [],
+  };
+  session.players.push(player);
+  session.playerCount = session.players.length;
+  return player;
+}
+
+export function removePlayer(session: GameSession, playerId: string) {
+  session.players = session.players.filter((p) => p.id !== playerId);
+  session.playerCount = session.players.length;
+}
+
+export function setCardState(session: GameSession, cardId: string, revealed?: boolean, perkUsed?: boolean) {
+  for (const w of session.world) {
+    if (w.id === cardId && typeof revealed === 'boolean') w.revealed = revealed;
+  }
+  for (const p of session.players) {
+    for (const c of p.cards) {
+      if (c.id !== cardId) continue;
+      if (typeof revealed === 'boolean') c.revealed = revealed;
+      if (typeof perkUsed === 'boolean') c.perk_used = perkUsed;
+    }
+  }
+}
+
+export function setAllPlayerCards(session: GameSession, playerId: string, revealed: boolean) {
+  const player = session.players.find((p) => p.id === playerId || p.name === playerId);
+  player?.cards.forEach((c) => {
+    c.revealed = revealed;
+  });
+}
+
+// ---------- Таймер ----------
+
+export type TimerAction = 'start' | 'pause' | 'reset' | 'set_time' | 'add_time';
+
+export interface TimerPayload {
+  initialSeconds?: number;
+  remainingSeconds?: number;
+  deltaSeconds?: number;
+  startImmediately?: boolean;
+}
+
+export function applyTimerAction(session: GameSession, action: TimerAction, payload: TimerPayload, now: number) {
+  const timer = (session.timer ??= newTimer());
+
+  if (action === 'start') {
+    const current =
+      typeof payload.remainingSeconds === 'number' ? payload.remainingSeconds : timer.remainingSeconds ?? timer.initialSeconds ?? DEFAULT_TIMER_SECONDS;
+    const secs = current > 0 ? current : timer.initialSeconds || DEFAULT_TIMER_SECONDS;
+    timer.isRunning = true;
+    timer.endsAt = now + secs * 1000;
+    timer.remainingSeconds = secs;
+  } else if (action === 'pause') {
+    if (timer.isRunning && timer.endsAt) {
+      timer.remainingSeconds = Math.max(0, Math.ceil((timer.endsAt - now) / 1000));
+    } else if (typeof payload.remainingSeconds === 'number') {
+      timer.remainingSeconds = payload.remainingSeconds;
+    }
+    timer.isRunning = false;
+    timer.endsAt = null;
+  } else if (action === 'reset') {
+    const secs = payload.initialSeconds || timer.initialSeconds || DEFAULT_TIMER_SECONDS;
+    timer.isRunning = false;
+    timer.endsAt = null;
+    timer.remainingSeconds = secs;
+    timer.initialSeconds = secs;
+  } else if (action === 'set_time') {
+    const secs = Math.max(5, Math.min(3600, Number(payload.initialSeconds) || DEFAULT_TIMER_SECONDS));
+    timer.initialSeconds = secs;
+    timer.remainingSeconds = secs;
+    timer.isRunning = !!payload.startImmediately;
+    timer.endsAt = payload.startImmediately ? now + secs * 1000 : null;
+  } else if (action === 'add_time') {
+    const delta = Number(payload.deltaSeconds) || 30;
+    if (timer.isRunning && timer.endsAt) {
+      timer.endsAt += delta * 1000;
+      const left = Math.max(0, Math.ceil((timer.endsAt - now) / 1000));
+      timer.remainingSeconds = left;
+      timer.initialSeconds = Math.max(timer.initialSeconds, left);
+    } else {
+      const cur = timer.remainingSeconds ?? timer.initialSeconds ?? DEFAULT_TIMER_SECONDS;
+      const secs = Math.max(5, Math.min(3600, cur + delta));
+      timer.remainingSeconds = secs;
+      timer.initialSeconds = Math.max(timer.initialSeconds, secs);
+    }
+  } else {
+    throw new GameError(`Неизвестное действие таймера: ${action}`);
+  }
+
+  timer.updatedAt = now;
+}
+
+// ---------- Перки ----------
+
+export interface PerkPayload {
+  perkId: string;
+  targetPlayerId?: string;
+  secondPlayerId?: string;
+  category?: string;
+  statusText?: string;
+  cardId?: string;
+  usedPerkId?: string;
+}
+
+function findPerk(session: GameSession, perkId: string): { perk: Card; owner: Player } | null {
+  for (const owner of session.players) {
+    const perk = owner.cards.find((c) => c.id === perkId && c.label.startsWith(PERK_CATEGORY));
+    if (perk) return { perk, owner };
+  }
+  return null;
+}
+
+function requirePlayer(session: GameSession, playerId: string | undefined, role = 'Игрок'): Player {
+  if (!playerId) throw new GameError(`${role} не выбран`);
+  const player = session.players.find((p) => p.id === playerId);
+  if (!player) throw new GameError(`${role} не найден`);
+  return player;
+}
+
+function requireCategory(category: string | undefined): string {
+  if (!category || !(PLAYER_CATEGORIES as readonly string[]).includes(category)) {
+    throw new GameError('Не выбрана категория карты');
+  }
+  return category;
+}
+
+function requireCard(player: Player, category: string): Card {
+  const card = player.cards.find((c) => c.label === category);
+  if (!card) throw new GameError(`У игрока ${player.name} нет карты «${category}»`);
+  return card;
+}
+
+function addStatus(player: Player, status: string) {
+  player.statuses ??= [];
+  if (!player.statuses.includes(status)) player.statuses.push(status);
+}
+
+// Применяет перк, возвращает запись для журнала. При ошибке партия не меняется.
+export function applyPerk(session: GameSession, deck: Deck, payload: PerkPayload, now: number, rand: Random = Math.random): string {
+  const found = findPerk(session, payload.perkId);
+  if (!found) throw new GameError('Перк не найден');
+  const { perk, owner } = found;
+  const config = getPerkConfig(perk);
+  // Категория из колоды важнее присланной: ведущий выбирает её только если перк это допускает
+  const category = config.category ?? payload.category;
+  let log: string;
+
+  switch (config.actionType) {
+    case 'reroll_threat': {
+      const threat = session.world.find((w) => w.id === 'world_threat');
+      if (!threat) throw new GameError('На столе нет карты Угрозы');
+      const fresh = getRandomCard(deck, 'Угроза', rand);
+      threat.title = fresh.title;
+      threat.description = fresh.description;
+      threat.revealed = true;
+      log = `Карта угрозы заменена на «${fresh.title}»`;
+      break;
+    }
+
+    case 'reroll_own_card':
+    case 'reroll_target_card': {
+      const target = config.actionType === 'reroll_own_card' ? owner : requirePlayer(session, payload.targetPlayerId);
+      const cat = requireCategory(category);
+      const card = requireCard(target, cat);
+      const fresh = drawUniqueCard(deck, cat, getUsedCardTitles(session)[cat], rand);
+      card.title = fresh.title;
+      card.description = fresh.description;
+      card.revealed = true;
+      log = `Игрок ${target.name}: карта «${cat}» заменена на «${fresh.title}»`;
+      break;
+    }
+
+    case 'swap_cards': {
+      const p1 = requirePlayer(session, payload.targetPlayerId, 'Первый игрок');
+      const p2 = requirePlayer(session, payload.secondPlayerId, 'Второй игрок');
+      if (p1.id === p2.id) throw new GameError('Для обмена нужны два разных игрока');
+      const cat = requireCategory(category);
+      const c1 = requireCard(p1, cat);
+      const c2 = requireCard(p2, cat);
+      [c1.title, c2.title] = [c2.title, c1.title];
+      [c1.description, c2.description] = [c2.description, c1.description];
+      c1.revealed = true;
+      c2.revealed = true;
+      log = `Карты «${cat}» обменены между ${p1.name} и ${p2.name}`;
+      break;
+    }
+
+    case 'reroll_all_category': {
+      const cat = requireCategory(category);
+      const used = new Set<string>();
+      for (const p of session.players) {
+        const card = p.cards.find((c) => c.label === cat);
+        if (!card) continue;
+        const fresh = drawUniqueCard(deck, cat, used, rand);
+        card.title = fresh.title;
+        card.description = fresh.description;
+        card.revealed = true;
+      }
+      log = `Категория «${cat}» перераздана всем игрокам`;
+      break;
+    }
+
+    case 'revive_player': {
+      const target = requirePlayer(session, payload.targetPlayerId, 'Исключённый игрок');
+      if (!target.isEliminated) throw new GameError(`${target.name} не исключён из игры`);
+      target.isEliminated = false;
+      addStatus(target, `🛡️ Возвращён в игру перком «${perk.title}»`);
+      log = `Игрок ${target.name} возвращён в игру`;
+      break;
+    }
+
+    case 'reveal_card': {
+      const target = requirePlayer(session, payload.targetPlayerId);
+      const card = target.cards.find((c) => c.id === payload.cardId) ?? (payload.category ? target.cards.find((c) => c.label === payload.category) : undefined);
+      if (!card) throw new GameError('Не выбрана карта для вскрытия');
+      card.revealed = true;
+      log = `Вскрыта карта «${card.label}: ${card.title}» у игрока ${target.name}`;
+      break;
+    }
+
+    case 'undo_perk': {
+      const undone = findPerk(session, payload.usedPerkId ?? '');
+      if (!undone || !undone.perk.perk_used || undone.perk.id === perk.id) throw new GameError('Не выбран сыгранный перк для отмены');
+      undoPerk(session, undone.perk.id);
+      log = `Перк «${undone.perk.title}» игрока ${undone.owner.name} отменён`;
+      break;
+    }
+
+    case 'add_timer':
+    case 'add_status': {
+      const target = requirePlayer(session, payload.targetPlayerId);
+      const status = cleanText(payload.statusText, MAX_STATUS_LENGTH) || config.defaultStatus || `✨ Применён перк: ${perk.title}`;
+      addStatus(target, status);
+      perk.applied = { playerId: target.id, status };
+      if (config.actionType === 'add_timer') {
+        applyTimerAction(session, 'add_time', { deltaSeconds: PERK_TIMER_MINUTES * 60 }, now);
+        log = `${target.name}: +${PERK_TIMER_MINUTES} минуты к таймеру раунда`;
+      } else {
+        log = `Игроку ${target.name} добавлен статус: ${status}`;
+      }
+      break;
+    }
+  }
+
+  perk.perk_used = true;
+  perk.revealed = true;
+  return log;
+}
+
+// Возвращает перк в неиспользованные и снимает поставленный им статус
+export function undoPerk(session: GameSession, perkId: string) {
+  const found = findPerk(session, perkId);
+  if (!found) return;
+  const { perk } = found;
+  perk.perk_used = false;
+  if (perk.applied) {
+    const player = session.players.find((p) => p.id === perk.applied!.playerId);
+    if (player?.statuses) player.statuses = player.statuses.filter((s) => s !== perk.applied!.status);
+    delete perk.applied;
+  }
+}
+
+// ---------- Проверка партии от ведущего ----------
+
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function isValidCard(c: unknown): boolean {
+  return isObject(c) && isString(c.id) && isString(c.label) && isString(c.title) && isString(c.description) && typeof c.revealed === 'boolean';
+}
+
+// Партию целиком присылает только /api/session/update: битая партия сломала бы все следующие запросы
+export function isValidSession(value: unknown): value is GameSession {
+  if (!isObject(value) || !Array.isArray(value.players) || !Array.isArray(value.world)) return false;
+  if (value.players.length > MAX_PLAYERS || !value.world.every(isValidCard)) return false;
+  return value.players.every(
+    (p) =>
+      isObject(p) &&
+      isString(p.id) &&
+      isString(p.name) &&
+      p.name.length <= MAX_NAME_LENGTH &&
+      Array.isArray(p.cards) &&
+      p.cards.every(isValidCard) &&
+      (p.statuses === undefined || (Array.isArray(p.statuses) && p.statuses.every(isString)))
+  );
+}
+
+// ---------- Что видят игроки ----------
+
+// Игрокам не отдаём содержимое закрытых карт: иначе его видно в DevTools
+export function redactSession(session: GameSession): GameSession {
+  return {
+    ...session,
+    world: session.world.map((w) => (w.revealed ? w : { ...w, title: '', description: '' })),
+    players: session.players.map((p) => ({
+      ...p,
+      cards: p.cards.map((c) => {
+        const { action, actionCategory, status, applied, ...rest } = c;
+        return c.revealed ? rest : { ...rest, title: '', description: '' };
+      }),
+    })),
+  };
+}

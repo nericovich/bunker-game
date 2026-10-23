@@ -3,11 +3,12 @@ FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY . .
-RUN npm run build
+# Колоды проверяются тестами — битая колода не попадёт в образ
+RUN npm test && npm run build
 
 # Production Runner
 FROM node:22-alpine AS runner
@@ -18,13 +19,12 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV DATA_DIR=/app/data
 
-COPY package*.json ./
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
+# Колоды встроены в dist/server.cjs при сборке
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/src/data ./src/data
 
-# Ensure data directory exists
 RUN mkdir -p /app/data
 
 VOLUME ["/app/data"]

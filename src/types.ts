@@ -1,4 +1,5 @@
 import type { ThemeId } from './themes';
+import type { PerkAction } from './game/deck';
 
 export interface Card {
   id: string;
@@ -7,6 +8,12 @@ export interface Card {
   description: string;
   revealed: boolean;
   perk_used?: boolean;
+  // Только у перков: игровое действие из колоды (см. src/game/deck.ts)
+  action?: PerkAction;
+  actionCategory?: string;
+  status?: string;
+  // Что перк сделал при применении — нужно, чтобы его можно было отменить
+  applied?: { playerId: string; status: string };
 }
 
 export interface WorldCard {
@@ -58,12 +65,6 @@ export interface GameSession {
   timer?: GameTimer;
 }
 
-export interface DeckCard {
-  category: string;
-  title: string;
-  description: string;
-}
-
 export type Role = 'player' | 'host';
 
 // Цвета задаются CSS-переменными темы (см. index.css); значение после запятой — цвет IT-темы
@@ -80,19 +81,6 @@ export const CARD_COLORS: Record<string, string> = {
   'Угроза': 'var(--cat-threat, #f59e0b)',        // Orange
 };
 
-export const FORBIDDEN_PERK_ACTIONS = [
-  'перераздач',
-  'переразд',
-  'роли',
-  'роль',
-  'раздать роли',
-  'перераспредел',
-  'redistrib',
-  'role',
-];
-
 export function isPerkApplicable(card: Card): boolean {
-  if (!card.label.startsWith('Перк')) return false;
-  const text = `${card.title} ${card.description}`.toLowerCase();
-  return !FORBIDDEN_PERK_ACTIONS.some(k => text.includes(k));
+  return card.label.startsWith('Перк');
 }
