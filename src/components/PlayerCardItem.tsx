@@ -6,6 +6,7 @@ import { formatSingleCard, copyTextToClipboard } from '../utils/cardDistribution
 interface PlayerCardItemProps {
   key?: React.Key;
   card: Card;
+  perksEnabled?: boolean;
   role: Role;
   onToggleReveal?: (cardId: string, revealed: boolean) => void;
   onTogglePerk?: (cardId: string, perkUsed: boolean) => void;
@@ -14,6 +15,7 @@ interface PlayerCardItemProps {
 
 export function PlayerCardItem({
   card,
+  perksEnabled = true,
   role,
   onToggleReveal,
   onTogglePerk,
@@ -131,7 +133,7 @@ export function PlayerCardItem({
       </div>
 
       {/* Perk Actions & Statuses */}
-      {isPerk && (
+      {isPerk && perksEnabled && (
         <div className="mt-2.5 pt-2 border-t border-slate-800">
           {card.perk_used ? (
             <div className="flex items-center justify-between gap-2">

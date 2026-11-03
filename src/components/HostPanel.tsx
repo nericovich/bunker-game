@@ -638,6 +638,7 @@ export function HostPanel({
                     <div className="p-3.5 space-y-2">
                       {player.cards.map((card) => (
                         <PlayerCardItem
+                          perksEnabled={session.deckId !== 'halloween'}
                           key={card.id}
                           card={card}
                           role="host"

@@ -2,6 +2,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { roomServer } from '../rooms/server';
 import type { GameSession } from '../types';
 import { DEFAULT_THEME, isThemeId, ThemeId } from '../themes';
 import type { Deck } from '../game/deck';
@@ -154,6 +155,9 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true }
 
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  const rooms = process.env.DATABASE_URL ? roomServer(decks, isGM, undefined, loadSession) : null;
+  if (rooms) app.use('/api/play', rooms.router);
+  else app.use('/api/play', (_req, res) => res.status(503).json({ error: 'Комнаты требуют PostgreSQL. Настройте DATABASE_URL и выполните npm run db:migrate.' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -244,8 +248,15 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true }
   // Правки ведущего целиком (имена, исключение, «в бункере», открытие категории)
   app.post('/api/session/update', requireGM, (req, res) => {
     const session = req.body?.session;
+    const current = loadSession();
     if (!isValidSession(session)) {
       return res.status(400).json({ error: 'Некорректные данные партии' });
+    }
+    if (current && (session.deckId !== current.deckId || session.generation_id !== current.generation_id)) return res.status(400).json({ error: 'Колода и идентификатор партии закреплены при раздаче' });
+    if (current?.deckId === 'halloween') {
+      const before = current.players.flatMap(p => p.cards).filter(c => c.label.startsWith('Перк'));
+      const after = session.players.flatMap(p => p.cards).filter(c => c.label.startsWith('Перк'));
+      if (after.some(c => { const old = before.find(v => v.id === c.id); return c.perk_used !== old?.perk_used || JSON.stringify(c.applied) !== JSON.stringify(old?.applied); })) return res.status(400).json({ error: 'Применение перков в хэллоуинской партии отключено' });
     }
     commit(session);
     res.json({ session });
@@ -255,6 +266,7 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true }
     const session = withSession(res);
     if (!session) return;
     const { cardId, revealed, perkUsed } = req.body ?? {};
+    if (session.deckId === 'halloween' && typeof perkUsed === 'boolean') return res.status(400).json({ error: 'Применение перков отключено' });
     setCardState(session, cardId, revealed, perkUsed);
     commit(session);
     res.json({ session });
@@ -296,6 +308,7 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true }
   app.post('/api/perks/undo', requireGM, (req, res) => {
     const session = withSession(res);
     if (!session) return;
+    if (session.deckId === 'halloween') return res.status(400).json({ error: 'Применение перков отключено' });
     undoPerk(session, req.body?.perkId);
     commit(session);
     res.json({ session });
@@ -332,6 +345,7 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true }
 
   function close() {
     clearInterval(heartbeat);
+    if (rooms) void rooms.close();
     for (const client of clients) client.res.end();
     clients.clear();
   }

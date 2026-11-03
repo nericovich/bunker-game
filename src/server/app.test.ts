@@ -140,7 +140,7 @@ describe('изменения игры только для ведущего', () 
     // Ошибка в запросе — 400 с понятным текстом, а не 500
     const res = await post('/api/perks/apply', { perkId: 'nope' }, token);
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('Перк не найден');
+    expect((await res.json()).error).toContain('отключено');
   });
 });
 
@@ -314,3 +314,23 @@ function generateLegacySession() {
     ],
   };
 }
+
+
+describe('ограничение хэллоуинских перков', () => {
+  it('закрывает применение, отмену, флаг использования и подмену колоды', async () => {
+    const { post, login } = await start();
+    const token = await login();
+    await post('/api/settings/theme', { theme: 'halloween' }, token);
+    const { session } = await (await post('/api/session/generate', { playerCount: 3, perksPerPlayer: 1 }, token)).json();
+    const perk = session.players[0].cards.find(c => c.label.startsWith('Перк'));
+    await post('/api/settings/theme', { theme: 'it' }, token);
+    expect((await post('/api/perks/apply', { perkId: perk.id }, token)).status).toBe(400);
+    expect((await post('/api/perks/undo', { perkId: perk.id }, token)).status).toBe(400);
+    expect((await post('/api/session/toggle-card', { cardId: perk.id, perkUsed: true }, token)).status).toBe(400);
+    expect((await post('/api/session/toggle-card', { cardId: perk.id, revealed: true }, token)).status).toBe(200);
+    session.deckId = 'it';
+    expect((await post('/api/session/update', { session }, token)).status).toBe(400);
+    session.deckId = 'halloween'; perk.perk_used = true;
+    expect((await post('/api/session/update', { session }, token)).status).toBe(400);
+  });
+});

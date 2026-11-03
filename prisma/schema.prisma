@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id           String   @id @default(uuid())
+  login        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  sessions     Access[]
+}
+
+model Access {
+  hash      String   @id
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+model Room {
+  id        String      @id @default(uuid())
+  code      String      @unique
+  state     Json
+  revision  Int         @default(0)
+  createdAt DateTime    @default(now())
+  members   Member[]
+  votes     Vote[]
+  events    RoomEvent[]
+}
+
+model Member {
+  id                String    @id @default(uuid())
+  roomId            String
+  room              Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  playerId          String
+  tokenHash         String    @unique
+  recoveryHash      String?   @unique
+  recoveryExpiresAt DateTime?
+  accountId         String?
+
+  @@unique([roomId, playerId])
+}
+
+model Vote {
+  roomId   String
+  room     Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  ballotId String
+  playerId String
+  targetId String?
+
+  @@id([roomId, ballotId, playerId])
+}
+
+model RoomEvent {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  revision  Int
+  actorId   String
+  type      String
+  createdAt DateTime @default(now())
+
+  @@unique([roomId, revision])
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import halloweenDeck from '../data/cardsHalloween.json';
+import itDeck from '../data/cards.json';
 import type { Card, GameSession } from '../types';
 import { Deck, MAX_PLAYERS, PERK_CATEGORY, PerkAction, PLAYER_CATEGORIES } from './deck';
 import {
@@ -73,12 +74,15 @@ describe('раздача', () => {
 });
 
 describe('перки', () => {
+  const deck = itDeck as Deck;
+  const game = (players = 4, perks = 1) => generateGameSession(deck, 'it', players, perks);
   it('reroll_threat меняет Угрозу и помечает перк сыгранным и открытым', () => {
     const session = game();
     const perk = givePerk(session, 0, 'reroll_threat');
     const before = session.world.find((w) => w.id === 'world_threat')!.title;
     let after = before;
     for (let i = 0; i < 20 && after === before; i++) {
+      perk.perk_used = false;
       applyPerk(session, deck, { perkId: perk.id }, NOW);
       after = session.world.find((w) => w.id === 'world_threat')!.title;
     }

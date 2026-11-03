@@ -282,9 +282,11 @@ function addStatus(player: Player, status: string) {
 
 // Применяет перк, возвращает запись для журнала. При ошибке партия не меняется.
 export function applyPerk(session: GameSession, deck: Deck, payload: PerkPayload, now: number, rand: Random = Math.random): string {
+  if (session.deckId === 'halloween') throw new GameError('В хэллоуинской партии применение перков отключено');
   const found = findPerk(session, payload.perkId);
   if (!found) throw new GameError('Перк не найден');
   const { perk, owner } = found;
+  if (perk.perk_used) throw new GameError('Перк уже применён');
   const config = getPerkConfig(perk);
   // Категория из колоды важнее присланной: ведущий выбирает её только если перк это допускает
   const category = config.category ?? payload.category;
@@ -394,6 +396,7 @@ export function applyPerk(session: GameSession, deck: Deck, payload: PerkPayload
 
 // Возвращает перк в неиспользованные и снимает поставленный им статус
 export function undoPerk(session: GameSession, perkId: string) {
+  if (session.deckId === 'halloween') throw new GameError('В хэллоуинской партии применение перков отключено');
   const found = findPerk(session, perkId);
   if (!found) return;
   const { perk } = found;

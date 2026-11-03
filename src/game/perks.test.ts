@@ -54,6 +54,11 @@ for (const [deckId, deck] of Object.entries(decks) as Array<['it' | 'halloween',
         if (config.actionType === 'reveal_card') payload.cardId = closed.id;
 
         const before = snapshot(session);
+        if (deckId === 'halloween') {
+          expect(() => applyPerk(session, deck, payload, NOW)).toThrow('отключено');
+          expect(session).toEqual(before);
+          return;
+        }
         const log = applyPerk(session, deck, payload, NOW);
         expect(log).toBeTruthy();
         expect(perk.perk_used).toBe(true);

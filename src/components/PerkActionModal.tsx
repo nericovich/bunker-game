@@ -5,6 +5,7 @@ import { MAX_STATUS_LENGTH } from '../game/engine';
 import { X, Sparkles, Check, AlertCircle, ArrowRightLeft, UserX, RefreshCw } from 'lucide-react';
 
 interface PerkActionModalProps {
+  key?: React.Key;
   isOpen: boolean;
   perkCard: Card | null;
   ownerPlayer: Player | null;
