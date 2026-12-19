@@ -1372,267 +1372,207 @@
       "category": "Перк",
       "title": "Тайный обмен",
       "description": "Эльфы перепутали бирки. Поменяйте багаж двух игроков местами и покажите содержимое обоих подарков.",
-      "effect": {
-        "actionType": "swap_cards",
-        "category": "Багаж"
-      }
+      "action": "swap_cards",
+      "actionCategory": "Багаж"
     },
     {
       "category": "Перк",
       "title": "Две одинаковые шубы",
       "description": "На утреннике перепутали костюмы. Выберите двоих, обменяйте их профессии и объявите новые должности.",
-      "effect": {
-        "actionType": "swap_cards",
-        "category": "Профессия"
-      }
+      "action": "swap_cards",
+      "actionCategory": "Профессия"
     },
     {
       "category": "Перк",
       "title": "Кривое зеркало на катке",
       "description": "Пока играет музыка, два отражения меняются местами. Обменяйте и откройте карты биологии двух игроков.",
-      "effect": {
-        "actionType": "swap_cards",
-        "category": "Биология"
-      }
+      "action": "swap_cards",
+      "actionCategory": "Биология"
     },
     {
       "category": "Перк",
       "title": "Морозный поцелуй ветра",
       "description": "Что с одного сдула метель, то к другому и прилипло. Обменяйте и откройте карты здоровья двух игроков.",
-      "effect": {
-        "actionType": "swap_cards",
-        "category": "Здоровье"
-      }
+      "action": "swap_cards",
+      "actionCategory": "Здоровье"
     },
     {
       "category": "Перк",
       "title": "Кружок Снегурочки",
       "description": "В списке гостей перепутали занятия. Выберите двоих, обменяйте их хобби и расскажите о новых увлечениях.",
-      "effect": {
-        "actionType": "swap_cards",
-        "category": "Хобби"
-      }
+      "action": "swap_cards",
+      "actionCategory": "Хобби"
     },
     {
       "category": "Перк",
       "title": "Чужие открытки",
       "description": "Два конверта попали не в те руки. Обменяйте карты фактов двух игроков и прочитайте их вслух.",
-      "effect": {
-        "actionType": "swap_cards",
-        "category": "Факт"
-      }
+      "action": "swap_cards",
+      "actionCategory": "Факт"
     },
     {
       "category": "Перк",
       "title": "Подарок с чеком",
       "description": "Дед Мороз сохранил чек. Выберите игрока, замените его багаж случайным подарком и распакуйте при всех.",
-      "effect": {
-        "actionType": "reroll_target_card",
-        "category": "Багаж"
-      }
+      "action": "reroll_target_card",
+      "actionCategory": "Багаж"
     },
     {
       "category": "Перк",
       "title": "Вакансия на полюсе",
       "description": "Срочно нужна подмена в ночную смену. Замените профессию выбранного игрока случайной и объявите её.",
-      "effect": {
-        "actionType": "reroll_target_card",
-        "category": "Профессия"
-      }
+      "action": "reroll_target_card",
+      "actionCategory": "Профессия"
     },
     {
       "category": "Перк",
       "title": "Первый снег",
       "description": "На ладонь упала волшебная снежинка. Замените карту биологии выбранного игрока случайной и откройте её.",
-      "effect": {
-        "actionType": "reroll_target_card",
-        "category": "Биология"
-      }
+      "action": "reroll_target_card",
+      "actionCategory": "Биология"
     },
     {
       "category": "Перк",
       "title": "Пряник с сюрпризом",
       "description": "Рецепт эльфов каждый раз работает по-разному. Замените карту здоровья любого игрока случайной и откройте её.",
-      "effect": {
-        "actionType": "reroll_target_card",
-        "category": "Здоровье"
-      }
+      "action": "reroll_target_card",
+      "actionCategory": "Здоровье"
     },
     {
       "category": "Перк",
       "title": "Абонемент под ёлкой",
       "description": "Подарите участнику новое занятие на каникулы. Замените его хобби случайным и покажите всем.",
-      "effect": {
-        "actionType": "reroll_target_card",
-        "category": "Хобби"
-      }
+      "action": "reroll_target_card",
+      "actionCategory": "Хобби"
     },
     {
       "category": "Перк",
       "title": "Письмо в огне камина",
       "description": "Одно воспоминание растаяло вместе со снегом. Замените факт любого игрока случайным и прочитайте его.",
-      "effect": {
-        "actionType": "reroll_target_card",
-        "category": "Факт"
-      }
+      "action": "reroll_target_card",
+      "actionCategory": "Факт"
     },
     {
       "category": "Перк",
       "title": "Сани на крутом вираже",
       "description": "Подарки рассыпались на повороте. Всем игрокам достаётся случайный багаж, который сразу открывают.",
-      "effect": {
-        "actionType": "reroll_all_category",
-        "category": "Багаж"
-      }
+      "action": "reroll_all_category",
+      "actionCategory": "Багаж"
     },
     {
       "category": "Перк",
       "title": "Новогодний маскарад",
       "description": "С ударом курантов все меняют костюмы. Вытяните для каждого случайную профессию и объявите весь состав.",
-      "effect": {
-        "actionType": "reroll_all_category",
-        "category": "Профессия"
-      }
+      "action": "reroll_all_category",
+      "actionCategory": "Профессия"
     },
     {
       "category": "Перк",
       "title": "Загадайте желание",
       "description": "Все разом загадали стать кем-то другим. Раздайте всем случайные карты биологии и откройте их.",
-      "effect": {
-        "actionType": "reroll_all_category",
-        "category": "Биология"
-      }
+      "action": "reroll_all_category",
+      "actionCategory": "Биология"
     },
     {
       "category": "Перк",
       "title": "Мандариновый снегопад",
       "description": "Все попробовали по дольке с неба. Раздайте каждому случайную карту здоровья и откройте результаты.",
-      "effect": {
-        "actionType": "reroll_all_category",
-        "category": "Здоровье"
-      }
+      "action": "reroll_all_category",
+      "actionCategory": "Здоровье"
     },
     {
       "category": "Перк",
       "title": "Зимние каникулы",
       "description": "Пора записываться в зимние кружки. Раздайте всем случайные карты хобби и покажите их на табло.",
-      "effect": {
-        "actionType": "reroll_all_category",
-        "category": "Хобби"
-      }
+      "action": "reroll_all_category",
+      "actionCategory": "Хобби"
     },
     {
       "category": "Перк",
       "title": "Переписанный календарь",
       "description": "Вчера снова наступило 31 декабря. Раздайте всем случайные карты фактов и прочитайте новые истории.",
-      "effect": {
-        "actionType": "reroll_all_category",
-        "category": "Факт"
-      }
+      "action": "reroll_all_category",
+      "actionCategory": "Факт"
     },
     {
       "category": "Перк",
       "title": "Снежный шар предсказаний",
       "description": "Встряхните шар. Старая угроза исчезнет, а вместо неё все увидят другую.",
-      "effect": {
-        "actionType": "reroll_threat"
-      }
+      "action": "reroll_threat"
     },
     {
       "category": "Перк",
       "title": "Последние сани",
       "description": "После голосования верните одного исключённого игрока. В финале мест столько же, понадобится ещё одно голосование.",
-      "effect": {
-        "actionType": "revive_player"
-      }
+      "action": "revive_player"
     },
     {
       "category": "Перк",
       "title": "Окошко адвент-календаря",
       "description": "Откройте одну любую закрытую карту выбранного игрока. Если это перк, разыграть его сможет только владелец.",
-      "effect": {
-        "actionType": "reveal_card"
-      }
+      "action": "reveal_card"
     },
     {
       "category": "Перк",
       "title": "Куранты отстают",
       "description": "Часовщик придержал стрелку. Добавьте две минуты к таймеру обсуждения.",
-      "effect": {
-        "actionType": "add_timer"
-      }
+      "action": "add_timer"
     },
     {
       "category": "Перк",
       "title": "Верхушка ёлки",
       "description": "До следующего боя курантов звезда хранит одного игрока. На ближайшем голосовании за него нельзя голосовать.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "⭐ Защита на одно голосование"
-      }
+      "action": "add_status",
+      "status": "⭐ Защита на одно голосование"
     },
     {
       "category": "Перк",
       "title": "Парные варежки",
       "description": "Вручите пару варежек одному игроку перед голосованием. Его голос в этот раз считается за два.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "🧤 Двойной голос"
-      }
+      "action": "add_status",
+      "status": "🧤 Двойной голос"
     },
     {
       "category": "Перк",
       "title": "Колокольчик оленя",
       "description": "Вручите колокольчик участнику. В следующем раунде он сам задаёт порядок выступлений.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "🔔 Задаёт порядок выступлений"
-      }
+      "action": "add_status",
+      "status": "🔔 Задаёт порядок выступлений"
     },
     {
       "category": "Перк",
       "title": "Горячее какао",
       "description": "Выберите игрока перед обсуждением. Пока все пьют какао, он получает 30 секунд на речь без вопросов и перебиваний.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "☕ 30 секунд без перебиваний"
-      }
+      "action": "add_status",
+      "status": "☕ 30 секунд без перебиваний"
     },
     {
       "category": "Перк",
       "title": "Слово Снегурочки",
       "description": "Выбранный игрок получает последнее слово перед ближайшим голосованием, даже если уже выступал.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "❄️ Последнее слово"
-      }
+      "action": "add_status",
+      "status": "❄️ Последнее слово"
     },
     {
       "category": "Перк",
       "title": "Эльф-переводчик",
       "description": "Перед голосованием назначьте игрока, который сможет пригласить одного союзника выступить в его защиту.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "🧝 Помощь союзника на защите"
-      }
+      "action": "add_status",
+      "status": "🧝 Помощь союзника на защите"
     },
     {
       "category": "Перк",
       "title": "Хоровод вопросов",
       "description": "Выберите игрока. Перед следующим голосованием он задаст всем один и тот же вопрос о спасении праздника. Каждый ответит одной фразой.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "🎄 Один вопрос всему столу"
-      }
+      "action": "add_status",
+      "status": "🎄 Один вопрос всему столу"
     },
     {
       "category": "Перк",
       "title": "Мешочек с жребием",
       "description": "Перед голосованием вручите мешочек одному игроку. При повторной ничьей он выберет выбывающего из тех, кто набрал поровну голосов.",
-      "effect": {
-        "actionType": "add_status",
-        "defaultStatus": "🎁 Решает при повторной ничьей"
-      }
+      "action": "add_status",
+      "status": "🎁 Решает при повторной ничьей"
     }
   ]
 }

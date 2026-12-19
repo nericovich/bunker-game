@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Card, GameSession, Player } from '../types';
 import { getPerkConfig, PerkConfig } from '../utils/perkRules';
-import { X, Sparkles, Check, AlertCircle, ArrowRightLeft, UserX, RefreshCw } from 'lucide-react';
+import { MAX_STATUS_LENGTH } from '../game/engine';
+import { X, Sparkles, Check, ArrowRightLeft, UserX } from 'lucide-react';
 
 interface PerkActionModalProps {
+  key?: React.Key;
   isOpen: boolean;
   perkCard: Card | null;
   ownerPlayer: Player | null;
@@ -17,6 +19,7 @@ interface PerkActionModalProps {
     category?: string;
     statusText?: string;
     cardId?: string;
+    usedPerkId?: string;
   }) => Promise<void>;
 }
 
@@ -59,7 +62,7 @@ export function PerkActionModal({
   const usedPerks: Array<{ perk: Card; owner: Player }> = [];
   session.players.forEach((p) => {
     p.cards.forEach((c) => {
-      if (c.label.startsWith('Перк') && c.perk_used && c.id !== perkCard.id) {
+      if (c.label.startsWith('Перк') && c.perk_used && c.action !== 'undo_perk' && c.id !== perkCard.id) {
         usedPerks.push({ perk: c, owner: p });
       }
     });
@@ -76,6 +79,7 @@ export function PerkActionModal({
 
   const canApply =
     (!config.requiresTarget || !!targetPlayer) &&
+    (!config.requiresUsedPerk || usedPerks.some(({ perk }) => perk.id === selectedUsedPerkId)) &&
     (!config.requiresEliminatedTarget || !!targetPlayer?.isEliminated) &&
     (!config.requiresSecondTarget || (
       targetPlayerId !== secondPlayerId && session.players.some(p => p.id === secondPlayerId)
@@ -100,8 +104,9 @@ export function PerkActionModal({
         category: config.actionType === 'reveal_card'
           ? undefined
           : config.requiresCategory ? selectedCategory : config.category,
-        statusText: config.actionType === 'add_status' || config.actionType === 'add_timer' ? statusText : undefined,
+        statusText: config.actionType === 'add_status' ? statusText : undefined,
         cardId: selectedCardToReveal || undefined,
+        usedPerkId: config.requiresUsedPerk ? selectedUsedPerkId : undefined,
       });
       onClose();
     } catch (e) {
@@ -132,6 +137,7 @@ export function PerkActionModal({
             </div>
           </div>
           <button
+            aria-label="Закрыть окно перка"
             onClick={onClose}
             className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
           >
@@ -172,6 +178,7 @@ export function PerkActionModal({
                 Целевой игрок:
               </label>
               <select
+                aria-label="Целевой игрок"
                 value={targetPlayerId}
                 onChange={(e) => {
                   const next = e.target.value;
@@ -200,6 +207,7 @@ export function PerkActionModal({
                 Второй игрок для обмена картами:
               </label>
               <select
+                aria-label="Второй игрок для обмена картами"
                 value={secondPlayerId}
                 onChange={(e) => setSecondPlayerId(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
@@ -228,6 +236,7 @@ export function PerkActionModal({
                 </div>
               ) : (
                 <select
+                  aria-label="Кого вернуть в игру"
                   value={targetPlayerId}
                   onChange={(e) => setTargetPlayerId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
@@ -250,6 +259,7 @@ export function PerkActionModal({
                 Категория карты:
               </label>
               <select
+                aria-label="Категория карты"
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
@@ -270,6 +280,7 @@ export function PerkActionModal({
                 Закрытая карта для вскрытия:
               </label>
               <select
+                aria-label="Закрытая карта для вскрытия"
                 value={selectedCardToReveal}
                 onChange={(e) => setSelectedCardToReveal(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
@@ -277,7 +288,7 @@ export function PerkActionModal({
                 <option value="">-- Выберите карту --</option>
                 {closedCardsOfTarget.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.label}: {c.title}
+                    {c.title ? `${c.label}: ${c.title}` : c.label}
                   </option>
                 ))}
               </select>
@@ -296,10 +307,11 @@ export function PerkActionModal({
               </label>
               {usedPerks.length === 0 ? (
                 <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-400 text-xs">
-                  Пока никто из других игроков не активировал перки.
+                  Пока нет сыгранных перков для отмены.
                 </div>
               ) : (
                 <select
+                  aria-label="Какой ранее сыгранный перк отменить"
                   value={selectedUsedPerkId}
                   onChange={(e) => setSelectedUsedPerkId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
@@ -307,7 +319,7 @@ export function PerkActionModal({
                   <option value="">-- Выберите сыгранный перк --</option>
                   {usedPerks.map(({ perk, owner }) => (
                     <option key={perk.id} value={perk.id}>
-                      {owner.name}: {perk.title}
+                      {owner.name}: {perk.title || perk.label}
                     </option>
                   ))}
                 </select>
@@ -325,6 +337,7 @@ export function PerkActionModal({
                 type="text"
                 value={statusText}
                 onChange={(e) => setStatusText(e.target.value)}
+                maxLength={MAX_STATUS_LENGTH}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500"
               />
             </div>

@@ -14,7 +14,6 @@ import {
   Sliders,
   CheckCheck,
   EyeOff,
-  UserCheck,
   Skull,
   ShieldCheck,
   Edit2,
@@ -24,42 +23,25 @@ import {
   Info,
   UserPlus,
   X,
-  Clock,
   Copy,
-  Send,
-  FileText,
   Palette,
 } from 'lucide-react';
 import { ThemeId, THEMES } from '../themes';
+import type { PostSession } from '../api';
+import { MAX_NAME_LENGTH } from '../game/engine';
 
 interface HostPanelProps {
   session: GameSession | null;
-  onGenerate: (playerCount: number, perksPerPlayer: number) => Promise<void>;
-  onClear: () => Promise<void>;
   onLogout: () => void;
-  onToggleCard: (cardId: string, revealed?: boolean, perkUsed?: boolean) => Promise<void>;
-  onPlayerCardsAll: (playerId: string, revealed: boolean) => Promise<void>;
-  onUpdateSession: (updatedSession: GameSession) => Promise<void>;
+  onPost: PostSession;
   onUpdateTimer?: (
     action: 'start' | 'pause' | 'reset' | 'set_time' | 'add_time',
     payload?: { initialSeconds?: number; remainingSeconds?: number; deltaSeconds?: number; startImmediately?: boolean }
   ) => Promise<void>;
   theme: ThemeId;
-  onChangeTheme: (theme: ThemeId) => Promise<void>;
 }
 
-export function HostPanel({
-  session,
-  onGenerate,
-  onClear,
-  onLogout,
-  onToggleCard,
-  onPlayerCardsAll,
-  onUpdateSession,
-  onUpdateTimer,
-  theme,
-  onChangeTheme,
-}: HostPanelProps) {
+export function HostPanel({ session, onLogout, onPost, onUpdateTimer, theme }: HostPanelProps) {
   const themeInfo = THEMES[theme];
   const sessionDeck: ThemeId = session?.deckId ?? 'it';
   const [playerCount, setPlayerCount] = useState<number>(session?.playerCount || 6);
@@ -67,12 +49,29 @@ export function HostPanel({
   const [isGenerating, setIsGenerating] = useState(false);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [originalName, setOriginalName] = useState('');
+  const [renameError, setRenameError] = useState('');
+  const [addError, setAddError] = useState('');
   const [activePerkModal, setActivePerkModal] = useState<{ card: Card; owner: Player } | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isAddPlayerModalOpen, setIsAddPlayerModalOpen] = useState(false);
   const [newPlayerName, setNewPlayerName] = useState('');
   const [isAddingPlayer, setIsAddingPlayer] = useState(false);
   const [isRemovingPlayerId, setIsRemovingPlayerId] = useState<string | null>(null);
+
+  const seats = Math.floor((session?.players.length ?? 0) / 2);
+  const occupied = session?.players.filter(p => p.inBunker).length ?? 0;
+  const isFull = occupied >= seats;
+
+  const onUpdateSession = (next: GameSession) => {
+    // История отмены остаётся на сервере и не участвует в правках ведущего.
+    const { perkHistory, ...snapshot } = next;
+    return onPost('/api/session/update', { session: snapshot });
+  };
+  const onToggleCard = (cardId: string, revealed: boolean) =>
+    onPost('/api/session/toggle-card', { cardId, revealed });
+  const onPlayerCardsAll = (playerId: string, revealed: boolean) =>
+    onPost('/api/session/player-cards-all', { playerId, revealed });
 
   // Quick card distribution state
   const [isDistributeModalOpen, setIsDistributeModalOpen] = useState(false);
@@ -95,83 +94,56 @@ export function HostPanel({
   };
 
   const handleAddPlayer = async () => {
-    if (!session) return;
-    try {
-      setIsAddingPlayer(true);
-      const res = await fetch('/api/players/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newPlayerName.trim() || undefined }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Не удалось добавить игрока');
-      }
-      const data = await res.json();
-      if (data.session) {
-        await onUpdateSession(data.session);
-        setActionNotice(`Игрок «${data.newPlayer?.name || 'Новый игрок'}» успешно добавлен с уникальным набором карт!`);
-        setNewPlayerName('');
-        setIsAddPlayerModalOpen(false);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setActionNotice(`Ошибка: ${err.message || 'Не удалось добавить игрока'}`);
-    } finally {
-      setIsAddingPlayer(false);
+    if (!session || isAddingPlayer) return;
+    setIsAddingPlayer(true);
+    setAddError('');
+    const data = await onPost('/api/players/add', { name: newPlayerName.trim() || undefined });
+    setIsAddingPlayer(false);
+    if (data.error) {
+      setAddError(data.error);
+      return;
     }
+    setActionNotice(`Игрок «${data.newPlayer?.name}» добавлен.`);
+    setNewPlayerName('');
+    setIsAddPlayerModalOpen(false);
   };
 
   const handleRemovePlayer = async (player: Player) => {
-    if (!session) return;
-    if (!window.confirm(`Удалить игрока «${player.name}» из партии? Его карты освободятся в колоду.`)) {
-      return;
-    }
-    try {
-      setIsRemovingPlayerId(player.id);
-      const res = await fetch('/api/players/remove', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerId: player.id }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Не удалось удалить игрока');
-      }
-      const data = await res.json();
-      if (data.session) {
-        await onUpdateSession(data.session);
-        setActionNotice(`Игрок «${player.name}» удалён из партии.`);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setActionNotice(`Ошибка: ${err.message || 'Не удалось удалить игрока'}`);
-    } finally {
-      setIsRemovingPlayerId(null);
-    }
+    if (!session || !window.confirm(`Удалить игрока «${player.name}» из партии? Его карты освободятся в колоду.`)) return;
+    setIsRemovingPlayerId(player.id);
+    const data = await onPost('/api/players/remove', { playerId: player.id });
+    setIsRemovingPlayerId(null);
+    if (!data.error) setActionNotice(`Игрок «${player.name}» удалён из партии.`);
   };
 
   const handleGenerate = async () => {
+    if (isGenerating) return;
     setIsGenerating(true);
-    await onGenerate(playerCount, perksPerPlayer);
+    await onPost('/api/session/generate', { playerCount, perksPerPlayer });
     setIsGenerating(false);
   };
 
   const startRename = (player: Player) => {
     setEditingPlayerId(player.id);
     setEditingName(player.name);
+    setOriginalName(player.name);
+    setRenameError('');
   };
 
   const saveRename = async (playerId: string) => {
     if (!session || !editingName.trim()) return;
+    if (session.players.find(p => p.id === playerId)?.name !== originalName) {
+      setRenameError('Имя уже изменено. Отмените ввод и проверьте новое имя.');
+      return;
+    }
     const nextSession = {
       ...session,
       players: session.players.map((p) =>
         p.id === playerId ? { ...p, name: editingName.trim() } : p
       ),
     };
-    await onUpdateSession(nextSession);
-    setEditingPlayerId(null);
+    const result = await onUpdateSession(nextSession);
+    if (!result.error) setEditingPlayerId(null);
   };
 
   const toggleEliminated = async (player: Player) => {
@@ -186,7 +158,7 @@ export function HostPanel({
   };
 
   const toggleInBunker = async (player: Player) => {
-    if (!session) return;
+    if (!session || (isFull && !player.inBunker)) return;
     const nextSession = {
       ...session,
       players: session.players.map((p) =>
@@ -220,43 +192,21 @@ export function HostPanel({
     category?: string;
     statusText?: string;
     cardId?: string;
+    usedPerkId?: string;
   }) => {
-    try {
-      const res = await fetch('/api/perks/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Не удалось применить перк');
-      if (data.session) {
-        await onUpdateSession(data.session);
-      }
-      if (data.actionLog) {
-        setActionNotice(data.actionLog);
-        setTimeout(() => setActionNotice(null), 6000);
-      }
-    } catch (e) {
-      console.error('Failed to apply perk:', e);
-      throw e;
+    const data = await onPost('/api/perks/apply', payload);
+    if (data.error) throw new Error(data.error);
+    if (data.actionLog) {
+      setActionNotice(data.actionLog);
+      setTimeout(() => setActionNotice(null), 6000);
     }
   };
 
   const handleRevokePerk = async (perkId: string) => {
-    try {
-      const res = await fetch('/api/perks/undo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ perkId }),
-      });
-      const data = await res.json();
-      if (data.session) {
-        await onUpdateSession(data.session);
-      }
-      setActionNotice('Перк снова доступен. Изменения на столе сохранены.');
+    const data = await onPost('/api/perks/undo', { perkId });
+    if (!data.error) {
+      setActionNotice('Действие перка отозвано');
       setTimeout(() => setActionNotice(null), 3500);
-    } catch (e) {
-      console.error('Failed to revoke perk:', e);
     }
   };
 
@@ -363,7 +313,7 @@ export function HostPanel({
           <div>
             {session && (
               <button
-                onClick={onClear}
+                onClick={() => onPost('/api/session/clear')}
                 className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-rose-950/70 hover:text-rose-300 text-slate-400 font-medium text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer border border-slate-700/60"
               >
                 <Trash2 className="w-4 h-4" />
@@ -394,7 +344,7 @@ export function HostPanel({
                     key={t.id}
                     role="radio"
                     aria-checked={isActive}
-                    onClick={() => !isActive && onChangeTheme(t.id)}
+                    onClick={() => !isActive && onPost('/api/settings/theme', { theme: t.id })}
                     className={`px-3 py-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
                       isActive
                         ? 'bg-rose-950/50 border-rose-500 text-white shadow-md'
@@ -503,7 +453,7 @@ export function HostPanel({
                 </button>
 
                 <button
-                  onClick={() => setIsAddPlayerModalOpen(true)}
+                  onClick={() => { setAddError(''); setIsAddPlayerModalOpen(true); }}
                   disabled={session.players.length >= 30}
                   className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950 transition-all cursor-pointer hover:scale-[1.02] disabled:opacity-50"
                 >
@@ -513,10 +463,19 @@ export function HostPanel({
               </div>
             </div>
 
+            <p aria-live="polite" className={`mb-3 text-sm font-medium ${isFull ? 'text-amber-200' : 'text-slate-300'}`}>
+              В бункере {occupied} из {seats}. {isFull && 'Чтобы выбрать другого игрока, сначала освободите место.'}
+            </p>
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {session.players.map((player, idx) => {
                 const revealed = player.cards.filter((c) => c.revealed).length;
                 const total = player.cards.length;
+                const cannotRemove = session.players.length <= 2
+                  ? 'За столом должно остаться хотя бы два игрока'
+                  : occupied - Number(!!player.inBunker) > Math.floor((session.players.length - 1) / 2)
+                    ? 'После удаления мест не хватит. Сначала освободите место в бункере.'
+                    : null;
 
                 return (
                   <div
@@ -539,7 +498,7 @@ export function HostPanel({
                                 ? 'bg-rose-950 text-rose-400 border border-rose-800'
                                 : player.inBunker
                                 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                              : 'player-number bg-slate-800 text-slate-300'
+                                : 'player-number bg-slate-800 text-slate-300'
                             }`}
                           >
                             {idx + 1}
@@ -551,14 +510,23 @@ export function HostPanel({
                                 type="text"
                                 value={editingName}
                                 onChange={(e) => setEditingName(e.target.value)}
+                                maxLength={MAX_NAME_LENGTH}
                                 autoFocus
                                 className="px-2 py-1 bg-slate-900 border border-rose-500 rounded text-sm text-white focus:outline-none w-full max-w-[200px]"
                               />
                               <button
+                                aria-label="Сохранить имя"
                                 onClick={() => saveRename(player.id)}
                                 className="p-1 rounded bg-rose-600 text-white hover:bg-rose-500"
                               >
                                 <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                aria-label="Отменить переименование"
+                                onClick={() => setEditingPlayerId(null)}
+                                className="p-1 text-slate-300 hover:text-white"
+                              >
+                                <X className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           ) : (
@@ -581,6 +549,10 @@ export function HostPanel({
                           <span className="text-rose-400 font-bold">{revealed}</span> из {total} открыто
                         </div>
                       </div>
+
+                      {editingPlayerId === player.id && renameError && (
+                        <p role="alert" className="mb-2 text-xs text-rose-300">{renameError}</p>
+                      )}
 
                       {/* Active Statuses from Perks */}
                       {player.statuses && player.statuses.length > 0 && (
@@ -645,7 +617,9 @@ export function HostPanel({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             onClick={() => toggleInBunker(player)}
-                            className={`px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                            disabled={isFull && !player.inBunker}
+                            title={isFull && !player.inBunker ? 'Свободных мест нет' : undefined}
+                            className={`disabled:opacity-50 disabled:cursor-not-allowed px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors ${
                               player.inBunker
                                 ? 'bg-emerald-900 text-emerald-200 border border-emerald-700'
                                 : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
@@ -669,9 +643,9 @@ export function HostPanel({
 
                           <button
                             onClick={() => handleRemovePlayer(player)}
-                            disabled={isRemovingPlayerId === player.id}
-                            className="px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors bg-slate-800 hover:bg-rose-950/70 text-slate-400 hover:text-rose-300 border border-slate-700/50"
-                            title="Удалить игрока из партии"
+                            disabled={!!cannotRemove || isRemovingPlayerId === player.id}
+                            className="disabled:opacity-50 disabled:cursor-not-allowed px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors bg-slate-800 hover:bg-rose-950/70 text-slate-400 hover:text-rose-300 border border-slate-700/50"
+                            title={cannotRemove ?? 'Удалить игрока из партии'}
                           >
                             <Trash2 className="w-3 h-3" />
                             <span>Удалить</span>
@@ -684,6 +658,7 @@ export function HostPanel({
                     <div className="p-3.5 space-y-2">
                       {player.cards.map((card) => (
                         <PlayerCardItem
+                          perksEnabled={session.deckId !== 'halloween'}
                           key={card.id}
                           card={card}
                           role="host"
@@ -751,12 +726,14 @@ export function HostPanel({
                   placeholder={`Игрок ${(session?.players?.length || 0) + 1}`}
                   value={newPlayerName}
                   onChange={(e) => setNewPlayerName(e.target.value)}
+                  maxLength={MAX_NAME_LENGTH}
                   onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
                   autoFocus
                   className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
+              {addError && <p role="alert" className="text-sm text-rose-300">{addError}</p>}
               <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800/80 text-xs text-slate-400 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
                   <ShieldCheck className="w-4 h-4" />

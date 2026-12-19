@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { X, ShieldAlert, Users, Award, BookCheck, Snowflake, TreePine, Gift, Vote, Star } from 'lucide-react';
 import { THEMES, type ThemeId } from '../themes';
 
@@ -129,18 +129,50 @@ function ClassicRules({ deckId }: { deckId: ThemeId }) {
 }
 
 export function GameRulesModal({ isOpen, onClose, deckId, playerCount }: GameRulesModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const firstButton = useRef<HTMLButtonElement>(null);
+  const lastButton = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || !dialog) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    firstButton.current?.focus();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
   const theme = THEMES[deckId];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-labelledby="rules-title" className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden text-white">
+    <dialog
+      ref={dialogRef}
+      aria-modal="true"
+      aria-labelledby="rules-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] rounded-2xl bg-slate-900 text-white shadow-2xl border border-slate-700 backdrop:bg-black/80 backdrop:backdrop-blur-sm"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        const from = event.shiftKey ? firstButton : lastButton;
+        const to = event.shiftKey ? lastButton : firstButton;
+        if (event.target === from.current) {
+          event.preventDefault();
+          to.current?.focus();
+        }
+      }}
+    >
+      <div className="max-h-[84vh] flex flex-col overflow-hidden">
         <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {theme.id === 'christmas' ? <Snowflake className="w-5 h-5 shrink-0 text-sky-200" /> : <BookCheck className="w-5 h-5 text-rose-400" />}
             <h2 id="rules-title" className="text-base sm:text-lg font-bold">Правила игры «{theme.name}»</h2>
           </div>
           <button
+            ref={firstButton}
             aria-label="Закрыть правила"
             onClick={onClose}
             className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
@@ -153,6 +185,7 @@ export function GameRulesModal({ isOpen, onClose, deckId, playerCount }: GameRul
 
         <div className="p-3 border-t border-slate-800 bg-slate-950/60 flex justify-end">
           <button
+            ref={lastButton}
             onClick={onClose}
             className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition-colors"
           >
@@ -160,6 +193,6 @@ export function GameRulesModal({ isOpen, onClose, deckId, playerCount }: GameRul
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

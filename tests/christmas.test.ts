@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { isPerkApplicable, type DeckCard, type GameSession, type Player } from '../src/types';
+import { isPerkApplicable, type GameSession, type Player } from '../src/types';
+import type { Deck } from '../src/game/deck';
 import { getPerkConfig } from '../src/utils/perkRules';
 import christmas from '../src/data/cardsChristmas.json' with { type: 'json' };
 import halloween from '../src/data/cardsHalloween.json' with { type: 'json' };
@@ -17,6 +18,8 @@ import legacy from './fixtures/legacy-session.json' with { type: 'json' };
 let dataDir: string;
 let baseUrl: string;
 let server: ChildProcess;
+let token = '';
+const password = 'local-test-only';
 
 before(async () => {
   const socket = createServer().listen(0, '127.0.0.1');
@@ -29,13 +32,16 @@ before(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'bunker-test-'));
   baseUrl = `http://127.0.0.1:${address.port}/api`;
   server = spawn(process.execPath, ['--import', 'tsx', 'server.ts'], {
-    env: { ...process.env, NODE_ENV: 'production', DATA_DIR: dataDir, PORT: String(address.port) },
+    env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: '', HOST: '127.0.0.1', BUNKER_GM_PASSWORD: password, DATA_DIR: dataDir, PORT: String(address.port) },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
   for (let i = 0; i < 100; i++) {
     assert.equal(server.exitCode, null, 'Сервер завершился при запуске');
     const health = await fetch(`${baseUrl}/health`).catch(() => null);
-    if (health?.ok) return;
+    if (health?.ok) {
+      token = (await api('/auth/gm', { password })).token;
+      return;
+    }
     await delay(50);
   }
   assert.fail('Тестовый сервер не запустился');
@@ -53,9 +59,9 @@ after(async () => {
 });
 
 async function api(path: string, body?: object) {
-  const response = await fetch(baseUrl + path, body && {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+  const response = await fetch(baseUrl + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: JSON.stringify(body),
   });
   assert.equal(response.status, 200, path);
@@ -65,7 +71,7 @@ async function api(path: string, body?: object) {
 const traits = ['Профессия', 'Биология', 'Здоровье', 'Хобби', 'Багаж', 'Факт'];
 const world = ['Апокалипсис', 'Бункер', 'Угроза'];
 
-function checkDeal(session: GameSession, players: number, perks: number, deck: Record<string, DeckCard[]>) {
+function checkDeal(session: GameSession, players: number, perks: number, deck: Deck) {
   assert.equal(session.playerCount, players);
   assert.equal(session.players.length, players);
   assert.equal(session.perksPerPlayer, perks);
@@ -82,7 +88,9 @@ function checkDeal(session: GameSession, players: number, perks: number, deck: R
       const original = deck[category].find(c => c.title === card.title);
       assert.ok(original, card.title);
       assert.equal(card.description, original.description, card.title);
-      assert.deepEqual(card.effect, original.effect, card.title);
+      assert.equal(card.action, original.action, card.title);
+      assert.equal(card.actionCategory, original.actionCategory, card.title);
+      assert.equal(card.status, original.status, card.title);
     }
   }
   for (const trait of traits) {
@@ -97,7 +105,7 @@ test('Новая установка открывает новогоднюю па
   assert.equal(theme, 'christmas');
   assert.equal(session.deckId, 'christmas');
   const { deck } = await api('/deck/all');
-  assert.deepEqual(deck, christmas);
+  assert.deepEqual(deck, christmas as Deck);
   assert.deepEqual(Object.keys(deck).sort(), [...traits, ...world, 'Перк'].sort());
   for (const [category, cards] of Object.entries(christmas)) {
     assert.equal(cards.length, 30, category);
@@ -110,16 +118,17 @@ for (const [playerCount, perksPerPlayer] of [[2, 0], [30, 5]]) {
   test(`Раздача и сохранение партии при ${playerCount} игроках и ${perksPerPlayer} перках`, async () => {
     const { session } = await api('/session/generate', { playerCount, perksPerPlayer });
     assert.equal(session.deckId, 'christmas');
-    checkDeal(session, playerCount, perksPerPlayer, christmas);
+    checkDeal(session, playerCount, perksPerPlayer, christmas as Deck);
     session.players[0].name = 'Снеговик';
-    await api('/session/update', { session });
-    assert.deepEqual((await api('/session')).session, session);
+    const updated = (await api('/session/update', { session })).session;
+    assert.ok(updated.revision > session.revision);
+    assert.deepEqual((await api('/session')).session, { ...session, revision: updated.revision });
   });
 }
 
 test('Когда вся колода на руках, замена даёт две разные карты без дублей', async () => {
   const { session }: { session: GameSession } = await api('/session/generate', { playerCount: 30, perksPerPlayer: 5 });
-  const perk = session.players.flatMap(p => p.cards).find(c => c.effect?.actionType === 'reroll_target_card')!;
+  const perk = session.players.flatMap(p => p.cards).find(c => c.action === 'reroll_target_card')!;
   const { actionType, category } = getPerkConfig(perk);
   const { session: updated }: { session: GameSession } = await api('/perks/apply', {
     perkId: perk.id, action: actionType, category, targetPlayerId: session.players[0].id,
@@ -127,7 +136,7 @@ test('Когда вся колода на руках, замена даёт дв
   const trait = (p: Player) => p.cards.find(c => c.label === category)!;
   assert.notEqual(trait(updated.players[0]).title, trait(session.players[0]).title);
   assert.equal(updated.players.filter(p => trait(p).revealed).length, 2);
-  checkDeal(updated, 30, 5, christmas);
+  checkDeal(updated, 30, 5, christmas as Deck);
 });
 
 test('Смена темы сохраняет колоду партии, включая нового игрока, до очистки стола', async () => {
@@ -136,44 +145,46 @@ test('Смена темы сохраняет колоду партии, вклю
   const { session } = await api('/players/add', { name: 'Снегурочка' });
   assert.equal(session.deckId, 'christmas');
   assert.equal(session.players.at(-1).name, 'Снегурочка');
-  checkDeal(session, 7, 5, christmas);
-  assert.deepEqual((await api('/deck/all')).deck, christmas);
+  checkDeal(session, 7, 5, christmas as Deck);
+  assert.deepEqual((await api('/deck/all')).deck, christmas as Deck);
   await api('/session/clear', {});
-  assert.deepEqual(await api('/session'), { session: null, theme: 'halloween' });
+  assert.deepEqual(await api('/session'), { session: null, theme: 'halloween', roomsEnabled: false });
   assert.deepEqual((await api('/deck/all')).deck, halloween);
   await api('/settings/theme', { theme: 'christmas' });
-  assert.deepEqual((await api('/deck/all')).deck, christmas);
+  assert.deepEqual((await api('/deck/all')).deck, christmas as Deck);
 });
 
 test('Сохранённая партия без deckId продолжает использовать IT-карты', async () => {
   assert.ok(!('deckId' in legacy));
   await copyFile('tests/fixtures/legacy-session.json', join(dataDir, '.bunker_session.json'));
-  assert.deepEqual((await api('/session')).session.players, legacy.players);
-  assert.deepEqual((await api('/deck/all')).deck, it);
+  const old = (await api('/session')).session;
+  assert.deepEqual(old.players.map((p: Player) => p.cards.map(c => c.title)), legacy.players.map(p => p.cards.map(c => c.title)));
+  assert.deepEqual((await api('/deck/all')).deck, it as Deck);
   const { session } = await api('/players/add', { name: 'Тестировщик' });
-  checkDeal(session, legacy.playerCount + 1, legacy.perksPerPlayer, it);
+  checkDeal(session, legacy.playerCount + 1, legacy.perksPerPlayer, it as Deck);
 });
 
 test('Все 30 новогодних перков работают на раздаче из шести рук', async t => {
-  const { session }: { session: GameSession } = await api('/session/generate', { playerCount: 6, perksPerPlayer: 5 });
-  const perks = session.players.flatMap(p => p.cards.filter(c => c.label.startsWith('Перк')));
-  assert.equal(new Set(perks.map(c => c.title)).size, 30);
-
-  for (const { title, effect } of christmas.Перк) {
+  for (const effect of (christmas as Deck).Перк) {
+    const { title } = effect;
     await t.test(title, async () => {
+      const { session }: { session: GameSession } = await api('/session/generate', { playerCount: 6, perksPerPlayer: 5 });
+      const perks = session.players.flatMap(p => p.cards.filter(c => c.label.startsWith('Перк')));
+      assert.equal(new Set(perks.map(c => c.title)).size, 30);
       const perk = perks.find(c => c.title === title);
       assert.ok(perk && isPerkApplicable(perk));
-      assert.deepEqual(perk.effect, effect);
       const config = getPerkConfig(perk);
       const { actionType, category, defaultStatus } = config;
-      assert.equal(actionType, effect.actionType);
-      assert.equal(category, effect.category);
+      assert.equal(actionType, effect.action);
+      assert.equal(category, effect.actionCategory);
 
       // Каждый эффект проверяем на исходной раздаче, независимо от порядка карт.
       const original = structuredClone(session);
       const [target, second] = original.players.filter(p => !p.cards.some(c => c.id === perk.id));
-      if (actionType === 'revive_player') target.isEliminated = true;
-      await api('/session/update', { session: original });
+      if (actionType === 'revive_player') {
+        target.isEliminated = true;
+        await api('/session/update', { session: original });
+      }
       const cardId = actionType === 'reveal_card' ? target.cards.at(-1)!.id : undefined;
       const { session: result }: { session: GameSession } = await api('/perks/apply', {
         perkId: perk.id, action: actionType, category, cardId,
@@ -212,16 +223,17 @@ test('Все 30 новогодних перков работают на разд
           assert.deepEqual(updated.cards.filter(c => c.revealed).map(c => c.id), [cardId]);
           break;
         case 'add_timer':
+          assert.equal(result.timer!.visible, true);
           assert.equal(result.timer!.remainingSeconds, original.timer!.remainingSeconds! + 120);
           break;
         case 'add_status':
-          assert.equal(defaultStatus, effect.defaultStatus);
+          assert.equal(defaultStatus, effect.status);
           assert.ok(updated.statuses?.includes(defaultStatus!));
           break;
         default:
           assert.fail(`Неизвестный эффект: ${actionType}`);
       }
-      checkDeal(result, 6, 5, christmas);
+      checkDeal(result, 6, 5, christmas as Deck);
     });
   }
 });

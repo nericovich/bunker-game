@@ -7,6 +7,7 @@ import { formatSingleCard, copyTextToClipboard } from '../utils/cardDistribution
 interface PlayerCardItemProps {
   key?: React.Key;
   card: Card;
+  perksEnabled?: boolean;
   role: Role;
   onToggleReveal?: (cardId: string, revealed: boolean) => void;
   onTogglePerk?: (cardId: string, perkUsed: boolean) => void;
@@ -15,6 +16,7 @@ interface PlayerCardItemProps {
 
 export function PlayerCardItem({
   card,
+  perksEnabled = true,
   role,
   onToggleReveal,
   onTogglePerk,
@@ -132,7 +134,7 @@ export function PlayerCardItem({
       </div>
 
       {/* Perk Actions & Statuses */}
-      {isPerk && (
+      {isPerk && perksEnabled && (
         <div className="mt-2.5 pt-2 border-t border-slate-800">
           {card.perk_used ? (
             <div className="flex items-center justify-between gap-2">
@@ -141,13 +143,13 @@ export function PlayerCardItem({
                 <span>Перк применён</span>
               </div>
 
-              {role === 'host' && onTogglePerk && (
+              {role === 'host' && onTogglePerk && card.action !== 'undo_perk' && (
                 <button
                   onClick={() => onTogglePerk(card.id, false)}
                   className="px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center gap-1 transition-colors"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>{card.effect ? 'Разрешить повтор' : 'Отозвать'}</span>
+                  <span>Отозвать</span>
                 </button>
               )}
             </div>

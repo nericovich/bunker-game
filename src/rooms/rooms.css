@@ -1,0 +1,255 @@
+body:has(.rooms-app) {
+  background: var(--color-slate-950, #020617);
+}
+.rooms-app {
+  max-width: 1200px;
+  margin: auto;
+  padding: 24px;
+  color: #e2e8f0;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+.room-header,
+.room-seat,
+.room-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.room-header {
+  padding-bottom: 24px;
+  border-bottom: 1px solid #334155;
+}
+.room-header nav,
+.room-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.room-brand {
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  font-size: 22px;
+}
+.room-brand span {
+  display: block;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+.rooms-app a {
+  color: #7dd3fc;
+}
+.room-hero {
+  padding: 64px 0 32px;
+}
+.rooms-app h1 {
+  font-size: clamp(32px, 6vw, 64px);
+  line-height: 1.1;
+  font-weight: 800;
+  margin: 12px 0;
+}
+.rooms-app h2 {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+.rooms-app h3 {
+  font-weight: 700;
+  margin: 10px 0;
+}
+.rooms-app p {
+  color: #cbd5e1;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+.rooms-app small {
+  display: block;
+  color: #94a3b8;
+  margin: 8px 0;
+}
+.room-eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.room-columns,
+.room-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 20px;
+}
+.room-panel {
+  background: var(--color-slate-900, #0f172a);
+  border: 1px solid var(--color-slate-700, #334155);
+  border-radius: 20px;
+  padding: 24px;
+  margin: 20px 0;
+}
+.room-columns .room-panel {
+  margin: 0 0 20px;
+}
+.room-card {
+  background: var(--color-slate-950, #020617);
+  border: 1px solid var(--color-slate-700, #334155);
+  border-radius: 14px;
+  padding: 18px;
+}
+.rooms-app label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 14px;
+  margin: 12px 0;
+}
+.rooms-app input,
+.rooms-app select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--color-slate-950, #020617);
+  border: 1px solid var(--color-slate-700, #475569);
+  color: #f8fafc;
+}
+.rooms-app button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #0369a1;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rooms-app button:hover {
+  background: #0284c7;
+}
+.rooms-app button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.rooms-app button:focus-visible,
+.rooms-app input:focus-visible,
+.rooms-app select:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+.room-error {
+  padding: 16px;
+  border: 1px solid #fb7185;
+  background: #4c0519;
+  border-radius: 12px;
+  margin: 20px 0;
+  white-space: pre-wrap;
+}
+.room-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  max-height: 420px;
+  overflow: auto;
+}
+.room-seat {
+  padding: 12px 0;
+  border-bottom: 1px solid #334155;
+}
+.room-summary img {
+  width: 144px;
+  border-radius: 12px;
+}
+.room-note {
+  padding: 12px;
+  background: #172554;
+  border-radius: 10px;
+}
+.room-table-card {
+  padding: 12px 0;
+  border-bottom: 1px solid #1e293b;
+}
+.room-table-card strong {
+  display: block;
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+.room-table-card p {
+  font-size: 13px;
+  margin: 4px 0;
+}
+.room-eliminated {
+  border-style: dashed;
+  opacity: 0.75;
+}
+
+:root[data-theme="christmas"] .rooms-app {
+  --room-highlight: #ffe7ad;
+}
+:root[data-theme="christmas"] .room-hero,
+:root[data-theme="christmas"] .room-summary {
+  margin: 20px 0;
+  padding: clamp(20px, 4vw, 48px);
+  border-radius: 20px;
+  border: 1px solid var(--color-slate-700);
+  background:
+    linear-gradient(90deg, #081e30 22%, #081e30de 40%, transparent 76%),
+    url('/christmas.jpg') center right / auto 100% no-repeat #081e30;
+  text-shadow: 0 2px 10px #03131e;
+}
+:root[data-theme="christmas"] .room-hero h1,
+:root[data-theme="christmas"] .room-summary h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  color: #fff4dc;
+}
+:root[data-theme="christmas"] .room-hero p {
+  max-width: 32ch;
+}
+:root[data-theme="christmas"] .room-brand,
+:root[data-theme="christmas"] .room-eyebrow {
+  color: var(--room-highlight);
+}
+:root[data-theme="christmas"] .room-note {
+  background: #16433e;
+}
+:root[data-theme="christmas"] .rooms-app button {
+  background: var(--color-rose-600);
+}
+:root[data-theme="christmas"] .rooms-app button:hover {
+  background: var(--color-rose-500);
+}
+@media (max-width: 760px) {
+  :root[data-theme="christmas"] .room-hero,
+  :root[data-theme="christmas"] .room-summary {
+    padding-top: clamp(130px, 31vw, 195px);
+    background:
+      linear-gradient(0deg, #081e30, transparent 35%) top / 100% clamp(130px, 31vw, 195px) no-repeat,
+      url('/christmas.jpg') 65% 0 / auto clamp(130px, 31vw, 195px) no-repeat #081e30;
+  }
+}
+.room-ballot {
+  border-color: #0284c7;
+}
+@media (max-width: 600px) {
+  .rooms-app {
+    padding: 16px;
+  }
+  .room-panel {
+    padding: 18px;
+  }
+  .room-header nav {
+    font-size: 12px;
+  }
+  .room-hero {
+    padding: 36px 0 20px;
+  }
+  .room-actions > button {
+    flex-grow: 1;
+  }
+  .room-summary img {
+    width: 100px;
+  }
+}

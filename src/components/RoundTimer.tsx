@@ -118,6 +118,7 @@ export function RoundTimer({
     };
 
     tick();
+    if (!isRunning) return;
     const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
   }, [timer?.endsAt, timer?.isRunning, timer?.remainingSeconds, isRunning, soundEnabled, christmas]);

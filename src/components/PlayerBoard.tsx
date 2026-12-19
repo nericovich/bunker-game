@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GameTimer, Player, WorldCard } from '../types';
+import { GameTimer, Player, WorldCard, isTimerVisible } from '../types';
 import { WorldSection } from './WorldSection';
 import { PlayerCardItem } from './PlayerCardItem';
 import { RoundTimer } from './RoundTimer';
@@ -106,7 +106,7 @@ export function PlayerBoard({
       )}
 
       {/* Synchronized Round Timer for Players (Read-only) */}
-      {timer && (timer.isRunning || (timer.remainingSeconds !== undefined && timer.remainingSeconds < timer.initialSeconds)) && (
+      {timer && isTimerVisible(timer) && (
         <div className="bg-slate-900/90 border border-amber-800/80 rounded-2xl p-4 shadow-lg">
           <RoundTimer role="player" timer={timer} />
         </div>

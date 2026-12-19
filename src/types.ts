@@ -1,5 +1,5 @@
 import type { ThemeId } from './themes';
-import type { PerkConfig } from './utils/perkRules';
+import type { PerkAction } from './game/deck';
 
 export interface Card {
   id: string;
@@ -8,7 +8,12 @@ export interface Card {
   description: string;
   revealed: boolean;
   perk_used?: boolean;
-  effect?: Pick<PerkConfig, 'actionType' | 'category' | 'defaultStatus'>;
+  // Только у перков: игровое действие из колоды (см. src/game/deck.ts)
+  action?: PerkAction;
+  actionCategory?: string;
+  status?: string;
+  // Что перк сделал при применении — нужно, чтобы его можно было отменить
+  applied?: { playerId: string; status: string };
 }
 
 export interface WorldCard {
@@ -47,9 +52,26 @@ export interface GameTimer {
   endsAt: number | null;
   isRunning: boolean;
   updatedAt?: number;
+  visible?: boolean;
+}
+
+export function isTimerVisible(timer?: GameTimer): timer is GameTimer {
+  return !!timer && (timer.visible || timer.isRunning ||
+    (timer.remainingSeconds !== undefined && timer.remainingSeconds < timer.initialSeconds));
+}
+
+type CardFace = Pick<Card, 'title' | 'description' | 'revealed'>;
+
+// Запоминаем только последствия перка. Снимки закрытых карт не выдаются игрокам.
+export interface PerkHistoryEntry {
+  cards?: Array<{ id: string; before: CardFace; after: CardFace }>;
+  timer?: { before: GameTimer; after: GameTimer };
+  revivedPlayerId?: string;
 }
 
 export interface GameSession {
+  revision?: number;
+  perkHistory?: Record<string, PerkHistoryEntry>;
   generation_id: number;
   createdAt: string;
   deckId?: ThemeId;
@@ -58,13 +80,6 @@ export interface GameSession {
   world: WorldCard[];
   players: Player[];
   timer?: GameTimer;
-}
-
-export interface DeckCard {
-  category: string;
-  title: string;
-  description: string;
-  effect?: { actionType: string; category?: string; defaultStatus?: string };
 }
 
 export type Role = 'player' | 'host';
@@ -83,19 +98,6 @@ export const CARD_COLORS: Record<string, string> = {
   'Угроза': 'var(--cat-threat, #f59e0b)',        // Orange
 };
 
-export const FORBIDDEN_PERK_ACTIONS = [
-  'перераздач',
-  'переразд',
-  'роли',
-  'роль',
-  'раздать роли',
-  'перераспредел',
-  'redistrib',
-  'role',
-];
-
 export function isPerkApplicable(card: Card): boolean {
-  if (!card.label.startsWith('Перк')) return false;
-  const text = `${card.title} ${card.description}`.toLowerCase();
-  return !FORBIDDEN_PERK_ACTIONS.some(k => text.includes(k));
+  return card.label.startsWith('Перк');
 }

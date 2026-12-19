@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { GameTimer, Role } from '../types';
-import { Layers, BookOpen, Clock, RefreshCw, Radio, KeyRound, UserRound } from 'lucide-react';
+import { GameTimer, Role, isTimerVisible } from '../types';
+import { Layers, BookOpen, Clock, RefreshCw, Radio, KeyRound, UserRound, DoorOpen } from 'lucide-react';
 import { useTheme } from '../themeContext';
 import { Garland } from './ChristmasDecor';
 
 interface HeaderProps {
+  roomsEnabled: boolean;
   role: Role;
   onSelectRole: (role: Role) => void;
   onOpenDeck: () => void;
@@ -18,6 +19,7 @@ interface HeaderProps {
 }
 
 export function Header({
+  roomsEnabled,
   role,
   onSelectRole,
   onOpenDeck,
@@ -45,6 +47,7 @@ export function Header({
       }
     };
     update();
+    if (!timer.isRunning) return;
     const interval = setInterval(update, 500);
     return () => clearInterval(interval);
   }, [timer?.endsAt, timer?.isRunning, timer?.remainingSeconds, timer?.initialSeconds]);
@@ -105,6 +108,11 @@ export function Header({
             {christmas ? <KeyRound size={15} /> : <span>🔐</span>}
             <span>Ведущий</span>
           </button>
+          {roomsEnabled && (
+            <a href="/play" title="Комнаты и личный кабинет" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold text-sky-200 hover:bg-slate-800">
+              <DoorOpen className="hidden sm:inline" size={15} /> Комнаты
+            </a>
+          )}
         </div>
 
         {/* Action Tools */}
@@ -122,7 +130,7 @@ export function Header({
               <Clock className="w-3.5 h-3.5 text-amber-400" />
               <span className="hidden lg:inline">Таймер</span>
             </button>
-          ) : timer && (timer.isRunning || (timer.remainingSeconds !== undefined && timer.remainingSeconds < timer.initialSeconds)) ? (
+          ) : timer && isTimerVisible(timer) ? (
             <div
               className={`px-2.5 py-1.5 rounded-xl text-xs font-bold font-mono hidden sm:flex items-center gap-1.5 border ${
                 timer.isRunning

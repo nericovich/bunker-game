@@ -9,3 +9,4 @@ coverage/
 
 .bunker_session.json
 .bunker_settings.json
+.bunker_*.json.*.tmp

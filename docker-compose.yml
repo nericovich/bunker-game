@@ -1,18 +1,35 @@
-version: '3.8'
-
 services:
   bunker-it:
     build: .
-    container_name: bunker-it
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
-      - PORT=3000
-      - BUNKER_GM_PASSWORD=YA2077
-      - DATA_DIR=/app/data
+      PORT: 3000
+      BUNKER_GM_PASSWORD: ${BUNKER_GM_PASSWORD:?Задайте BUNKER_GM_PASSWORD в .env}
+      DATA_DIR: /app/data
+      DATABASE_URL: postgresql://bunker:${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}@db:5432/bunker
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - bunker_data:/app/data
-
+    command: ["sh", "-c", "npx prisma migrate deploy && node dist/server.cjs"]
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bunker
+      POSTGRES_DB: bunker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - bunker_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bunker -d bunker"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 volumes:
   bunker_data:
+  bunker_db:

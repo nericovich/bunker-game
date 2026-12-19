@@ -2,9 +2,16 @@ node_modules
 dist
 .git
 .gitignore
-.env
+.env*
+!.env.example
 .bunker_session.json
-*.log
-
 .bunker_settings.json
-tests
+.bunker_*.json.*.tmp
+*.log
+*.xlsx
+# Серверные файлы деплоя: ключ туннеля не должен попадать в слои образа
+.tunnel
+compose.prod.yml*
+
+# XLSX fixtures are required by the build-time test suite
+!scripts/fixtures/*.xlsx
