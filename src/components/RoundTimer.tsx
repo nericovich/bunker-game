@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { GameTimer, Role } from '../types';
+import { useTheme } from '../themeContext';
 
 interface RoundTimerProps {
   role?: Role;
@@ -41,6 +42,7 @@ export function RoundTimer({
   compact = false,
 }: RoundTimerProps) {
   const isHost = role === 'host';
+  const christmas = useTheme().id === 'christmas';
 
   // Fallback local state if no server timer provided
   const [localSecondsLeft, setLocalSecondsLeft] = useState<number>(
@@ -78,16 +80,23 @@ export function RoundTimer({
     if (!soundEnabled) return;
     try {
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
-      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.5);
+      const notes = christmas ? [784, 988, 1175] : [880];
+      const start = audioCtx.currentTime;
+      notes.forEach((frequency, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const at = start + i * 0.16;
+        const end = at + (christmas ? 0.85 : 0.5);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(frequency, at);
+        gain.gain.setValueAtTime(christmas ? 0.12 : 0.2, at);
+        gain.gain.exponentialRampToValueAtTime(0.001, end);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        if (i === notes.length - 1) osc.onended = () => { void audioCtx.close(); };
+        osc.start(at);
+        osc.stop(end);
+      });
     } catch (e) {
       console.warn('AudioContext beep error', e);
     }
@@ -111,7 +120,7 @@ export function RoundTimer({
     tick();
     const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
-  }, [timer?.endsAt, timer?.isRunning, timer?.remainingSeconds, isRunning]);
+  }, [timer?.endsAt, timer?.isRunning, timer?.remainingSeconds, isRunning, soundEnabled, christmas]);
 
   const handleTogglePlay = async () => {
     if (!isHost) return;

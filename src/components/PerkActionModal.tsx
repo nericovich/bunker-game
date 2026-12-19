@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Card, GameSession, Player } from '../types';
 import { getPerkConfig, PerkConfig } from '../utils/perkRules';
 import { X, Sparkles, Check, AlertCircle, ArrowRightLeft, UserX, RefreshCw } from 'lucide-react';
@@ -52,7 +52,8 @@ export function PerkActionModal({
 
   const [selectedUsedPerkId, setSelectedUsedPerkId] = useState<string>('');
   const [selectedCardToReveal, setSelectedCardToReveal] = useState<string>('');
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // List of all used perks across all players for undo/cancel perks (Ctrl+Z)
   const usedPerks: Array<{ perk: Card; owner: Player }> = [];
@@ -73,7 +74,18 @@ export function PerkActionModal({
   // Closed cards of target player (for debug logs / audit / merge)
   const closedCardsOfTarget = targetPlayer?.cards.filter((c) => !c.revealed) || [];
 
+  const canApply =
+    (!config.requiresTarget || !!targetPlayer) &&
+    (!config.requiresEliminatedTarget || !!targetPlayer?.isEliminated) &&
+    (!config.requiresSecondTarget || (
+      targetPlayerId !== secondPlayerId && session.players.some(p => p.id === secondPlayerId)
+    )) &&
+    (config.actionType !== 'reveal_card' || closedCardsOfTarget.some(c => c.id === selectedCardToReveal)) &&
+    (config.actionType !== 'add_status' || !!statusText.trim());
+
   const handleExecute = async () => {
+    if (!canApply || isSubmitting) return;
+    setError(null);
     setIsSubmitting(true);
     try {
       await onApplyPerk({
@@ -85,13 +97,15 @@ export function PerkActionModal({
           ? targetPlayerId
           : ownerPlayer?.id,
         secondPlayerId: config.requiresSecondTarget ? secondPlayerId : undefined,
-        category: config.requiresCategory || config.category ? selectedCategory : undefined,
+        category: config.actionType === 'reveal_card'
+          ? undefined
+          : config.requiresCategory ? selectedCategory : config.category,
         statusText: config.actionType === 'add_status' || config.actionType === 'add_timer' ? statusText : undefined,
         cardId: selectedCardToReveal || undefined,
       });
       onClose();
     } catch (e) {
-      console.error('Error applying perk:', e);
+      setError(e instanceof Error ? e.message : 'Не удалось применить перк.');
     } finally {
       setIsSubmitting(false);
     }
@@ -130,7 +144,7 @@ export function PerkActionModal({
           {/* Perk description card */}
           <div className="p-3.5 rounded-xl bg-slate-950/60 border border-pink-900/40 text-slate-300">
             <div className="text-[11px] font-bold text-pink-300 mb-1 flex items-center justify-between">
-              <span>Эффект карты:</span>
+              <span>Эффект карты</span>
               {ownerPlayer && (
                 <span className="text-slate-400 font-normal">
                   Владелец: <strong className="text-white">{ownerPlayer.name}</strong>
@@ -159,7 +173,14 @@ export function PerkActionModal({
               </label>
               <select
                 value={targetPlayerId}
-                onChange={(e) => setTargetPlayerId(e.target.value)}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setTargetPlayerId(next);
+                  setSelectedCardToReveal('');
+                  if (secondPlayerId === next) {
+                    setSecondPlayerId(session.players.find(p => p.id !== next)?.id ?? '');
+                  }
+                }}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
               >
                 {session.players.map((p) => (
@@ -223,7 +244,7 @@ export function PerkActionModal({
           )}
 
           {/* 4. Requires Category Selection */}
-          {(config.requiresCategory || (!config.category && (config.actionType === 'reroll_target_card' || config.actionType === 'reroll_all_category'))) && (
+          {config.requiresCategory && config.actionType !== 'reveal_card' && (
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                 Категория карты:
@@ -261,6 +282,10 @@ export function PerkActionModal({
                 ))}
               </select>
             </div>
+          )}
+
+          {config.actionType === 'reveal_card' && !closedCardsOfTarget.length && (
+            <p className="text-amber-200" role="status">Все карты этого игрока открыты. Выберите другого участника.</p>
           )}
 
           {/* 6. Used perk selector (Ctrl+Z) */}
@@ -306,6 +331,7 @@ export function PerkActionModal({
           )}
         </div>
 
+        {error && <p role="alert" className="px-5 pb-3 text-rose-300 text-sm">{error}</p>}
         {/* Footer actions */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-2.5">
           <button
@@ -317,7 +343,7 @@ export function PerkActionModal({
 
           <button
             onClick={handleExecute}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !canApply}
             className="px-5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-4 h-4" />

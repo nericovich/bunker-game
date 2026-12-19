@@ -8,6 +8,7 @@ import { DeckViewerModal } from './components/DeckViewerModal';
 import { GameRulesModal } from './components/GameRulesModal';
 import { RoundTimer } from './components/RoundTimer';
 import { HalloweenDecor } from './components/HalloweenDecor';
+import { ChristmasDecor } from './components/ChristmasDecor';
 import { BookCheck, AlertCircle, Sparkles } from 'lucide-react';
 import { isThemeId, ThemeId, THEMES } from './themes';
 import { ThemeContext, readCachedTheme, cacheTheme } from './themeContext';
@@ -27,6 +28,7 @@ export default function App() {
   const [showDeckModal, setShowDeckModal] = useState<boolean>(false);
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [showTimer, setShowTimer] = useState<boolean>(false);
+  const deckId = session ? session.deckId ?? 'it' : theme;
 
   const lastGenIdRef = useRef<number | null>(null);
 
@@ -347,12 +349,14 @@ export default function App() {
     <ThemeContext.Provider value={THEMES[theme]}>
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white">
       {theme === 'halloween' && <HalloweenDecor />}
+      {theme === 'christmas' && <ChristmasDecor />}
 
       {/* Top Navbar */}
       <Header
         role={role}
         onSelectRole={(r) => setRole(r)}
         onOpenDeck={() => setShowDeckModal(true)}
+        onOpenRules={() => setShowRulesModal(true)}
         onToggleTimer={() => setShowTimer(!showTimer)}
         showTimer={showTimer}
         onRefresh={() => fetchSession(true)}
@@ -375,7 +379,7 @@ export default function App() {
       )}
 
       {/* Main Container */}
-      <main className="relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
+      <main className={`relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 ${theme === 'christmas' ? 'pt-9' : ''}`}>
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-950/80 border border-rose-800 text-rose-200 text-xs flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -417,10 +421,10 @@ export default function App() {
         ) : (
           /* Player View */
           !session ? (
-            <div className="max-w-lg mx-auto my-12 p-8 bg-slate-900/80 border border-slate-800 rounded-2xl text-center shadow-xl backdrop-blur-md">
-              <div className="w-12 h-12 rounded-xl bg-slate-800 text-rose-400 flex items-center justify-center mx-auto mb-4">
+            <div className="max-w-lg mx-auto my-12 p-6 bg-slate-900/80 border border-slate-800 rounded-2xl text-center shadow-xl backdrop-blur-md">
+              {theme === 'christmas' ? <div className="christmas-art" /> : <div className="w-12 h-12 rounded-xl bg-slate-800 text-rose-400 flex items-center justify-center mx-auto mb-4">
                 <Sparkles className="w-6 h-6" />
-              </div>
+              </div>}
               <h2 className="text-xl font-bold text-white mb-2">Партия ещё не создана</h2>
               <p className="text-xs sm:text-sm text-slate-400 mb-6 leading-relaxed">
                 {THEMES[theme].playersWaitText} Если вы ведущий, перейдите в режим ведущего для запуска игры.
@@ -443,6 +447,7 @@ export default function App() {
             </div>
           ) : (
             <PlayerBoard
+              deckId={deckId}
               world={session.world}
               players={session.players}
               timer={session.timer}
@@ -478,10 +483,12 @@ export default function App() {
       <DeckViewerModal
         isOpen={showDeckModal}
         onClose={() => setShowDeckModal(false)}
-        deckId={session ? session.deckId ?? 'it' : theme}
+        deckId={deckId}
       />
 
       <GameRulesModal
+        deckId={deckId}
+        playerCount={session?.playerCount ?? 6}
         isOpen={showRulesModal}
         onClose={() => setShowRulesModal(false)}
       />

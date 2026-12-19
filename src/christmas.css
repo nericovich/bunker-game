@@ -1,0 +1,223 @@
+:root[data-theme="christmas"] {
+  color-scheme: dark;
+  --color-slate-50: #fff9ed;
+  --color-slate-100: #fdf6e9;
+  --color-slate-200: #e0edee;
+  --color-slate-300: #c9dce1;
+  --color-slate-400: #a1bac4;
+  --color-slate-500: #88a6b2;
+  --color-slate-600: #708e9d;
+  --color-slate-700: #365768;
+  --color-slate-800: #203d50;
+  --color-slate-900: #10293b;
+  --color-slate-950: #071928;
+
+  --color-rose-200: #ffe0da;
+  --color-rose-300: #ffafa8;
+  --color-rose-400: #ff8b83;
+  --color-rose-500: #e44751;
+  --color-rose-600: #bf3040;
+  --color-rose-700: #a62133;
+  --color-rose-800: #872339;
+  --color-rose-900: #691c2c;
+  --color-rose-950: #421823;
+
+  --color-pink-200: #fff1c7;
+  --color-pink-300: #ffda8b;
+  --color-pink-400: #f4be67;
+  --color-pink-500: #ce8125;
+  --color-pink-600: #a15a10;
+  --color-pink-700: #815515;
+  --color-pink-800: #664414;
+  --color-pink-900: #4b3617;
+  --color-pink-950: #322612;
+
+  --cat-profession: #226294;
+  --cat-biology: #10735d;
+  --cat-health: #a83b4a;
+  --cat-hobby: #705397;
+  --cat-baggage: #845333;
+  --cat-fact: #116b80;
+  --cat-perk: #92520e;
+  --cat-apocalypse: #ac3042;
+  --cat-bunker: #0c7258;
+  --cat-threat: #96510c;
+  --world-apocalypse-accent: #f05c63;
+  --world-apocalypse-label: #ff999b;
+  --world-bunker-accent: #3cc69b;
+  --world-bunker-label: #76e3bb;
+  --world-threat-accent: #efb553;
+  --world-threat-label: #ffce81;
+}
+
+:root[data-theme="christmas"] body {
+  background: var(--color-slate-950);
+}
+
+:root[data-theme="christmas"] button:not(:disabled) {
+  cursor: pointer;
+}
+
+:root[data-theme="christmas"] :focus-visible {
+  outline: 2px solid #ffd991;
+  outline-offset: 3px;
+}
+
+.christmas-sky {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 15% 0%, #10554e70, transparent 50%),
+    radial-gradient(ellipse at 85% 10%, #17486280, transparent 55%),
+    radial-gradient(circle, #c5eeff36 0.8px, transparent 1.3px) 35px 20px / 117px 121px,
+    radial-gradient(circle, #a4e6fe2e 1px, transparent 1.4px) 0 0 / 81px 77px;
+}
+
+.christmas-sky i {
+  position: absolute;
+  top: -12px;
+  aspect-ratio: 1;
+  background: #e4f8ff;
+  box-shadow: 0 0 6px #aff5ff8c;
+  border-radius: 50%;
+  opacity: .62;
+  animation: snow-fall 22s linear infinite;
+}
+
+@keyframes snow-fall {
+  0% { transform: translate(-1vw, 0); }
+  50% { transform: translate(2vw, 52vh); }
+  100% { transform: translate(-1vw, calc(100vh + 24px)); }
+}
+
+.christmas-garland {
+  position: absolute;
+  pointer-events: none;
+  bottom: -25px;
+  filter: drop-shadow(0 2px 4px #ffb75194);
+}
+
+.christmas-banner {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: clamp(180px, 18vw, 234px);
+  padding: clamp(22px, 3vw, 42px);
+  background: #081e30;
+  border: 1px solid #406275;
+  box-shadow: 0 10px 32px #0003;
+  border-radius: 18px;
+}
+
+.christmas-banner::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 23%;
+  background: linear-gradient(90deg, #081e30, transparent 42%), url('/christmas.jpg') center 54% / cover;
+}
+
+.christmas-caption {
+  color: #d1e3ea;
+  text-shadow: 0 2px 12px #03131e;
+}
+
+.christmas-caption h1 {
+  font: bold clamp(34px, 4.3vw, 58px)/1.1 Georgia, 'Times New Roman', serif;
+  color: #fff4dc;
+  margin: 10px 0 16px;
+  letter-spacing: -.03em;
+}
+
+.christmas-art {
+  height: 145px;
+  margin: -1.5rem -1.5rem 1.25rem;
+  border-radius: 16px 16px 0 0;
+  background: url('/christmas.jpg') 70% center / cover;
+}
+
+:root[data-theme="christmas"] .world-card {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 11%, #0f2637), #10293b);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, #193649);
+  border-left: 4px solid var(--accent);
+  padding: 18px 20px;
+}
+
+:root[data-theme="christmas"] .world-card h3 {
+  font-size: 1.15rem;
+  color: #fff6e8;
+}
+
+:root[data-theme="christmas"] .player-number {
+  border: 1px solid #428876;
+  background: #16514a;
+  color: #ffebbf;
+}
+
+:root[data-theme="christmas"] .card-back {
+  background: repeating-linear-gradient(135deg, #16334666 0 7px, #173b4b66 7px 8px);
+}
+
+:root[data-theme="christmas"] .character-card {
+  background-image: radial-gradient(ellipse at 100% 110%, #1a506044, transparent 60%);
+}
+
+@media (max-width: 760px) {
+  .christmas-banner {
+    padding: 18px 20px;
+    align-items: end;
+    min-height: clamp(246px, 52vw, 290px);
+  }
+
+  .christmas-banner::before {
+    inset: 0 0 35% 0;
+    background: linear-gradient(0deg, #081e30, transparent 35%), url('/christmas.jpg') 68% 56% / cover;
+  }
+
+  .christmas-caption h1 {
+    margin: 6px 0 10px;
+    font-size: clamp(28px, 8.3vw, 40px);
+  }
+
+  .christmas-art {
+    height: 120px;
+  }
+}
+
+@media (max-width: 520px) {
+  :root[data-theme="christmas"] .game-header {
+    padding: 9px 12px;
+    gap: 8px;
+  }
+
+  :root[data-theme="christmas"] .game-header .theme-display {
+    font-size: clamp(12px, 3.7vw, 16px);
+    letter-spacing: .01em;
+  }
+
+  :root[data-theme="christmas"] .game-header img {
+    width: 32px;
+    height: 32px;
+  }
+
+  :root[data-theme="christmas"] .header-tools {
+    gap: 4px;
+  }
+
+  :root[data-theme="christmas"] .header-tools button {
+    padding: 6px;
+  }
+}
+
+@media (max-width: 359px) {
+  :root[data-theme="christmas"] .header-tools .timer-shortcut { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-sky i { display: none; }
+  :root[data-theme="christmas"] .animate-pulse { animation: none; }
+}

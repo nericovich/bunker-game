@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Card, CARD_COLORS, isPerkApplicable, Role } from '../types';
-import { Check, RotateCcw, AlertTriangle, Eye, EyeOff, Sparkles, Copy } from 'lucide-react';
+import { Card, CARD_COLORS, Role } from '../types';
+import { Check, RotateCcw, EyeOff, Sparkles, Copy, Gift, Snowflake } from 'lucide-react';
+import { useTheme } from '../themeContext';
 import { formatSingleCard, copyTextToClipboard } from '../utils/cardDistribution';
 
 interface PlayerCardItemProps {
@@ -23,7 +24,7 @@ export function PlayerCardItem({
   const isPerk = card.label.startsWith('Перк');
   const baseCategory = isPerk ? 'Перк' : card.label;
   const categoryColor = CARD_COLORS[baseCategory] || '#475569';
-  const canApplyAuto = isPerkApplicable(card);
+  const christmas = useTheme().id === 'christmas';
 
   const handleCopy = async () => {
     const text = formatSingleCard(card);
@@ -37,7 +38,7 @@ export function PlayerCardItem({
   // Player view and hidden
   if (role === 'player' && !card.revealed) {
     return (
-      <div className="bg-slate-900/50 border border-dashed border-slate-700/80 rounded-lg p-2.5 flex items-center justify-between transition-all hover:bg-slate-900/70">
+      <div className="card-back bg-slate-900/50 border border-dashed border-slate-700/80 rounded-lg p-2.5 flex items-center justify-between transition-all hover:bg-slate-900/70">
         <div className="flex items-center gap-2">
           <span
             className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded text-white"
@@ -50,7 +51,7 @@ export function PlayerCardItem({
             Закрыто ведущим
           </span>
         </div>
-        <div className="w-2 h-2 rounded-full bg-slate-700" />
+        {christmas ? (isPerk ? <Gift size={16} className="text-amber-300" /> : <Snowflake size={15} className="text-slate-500" />) : <div className="w-2 h-2 rounded-full bg-slate-700" />}
       </div>
     );
   }
@@ -58,7 +59,7 @@ export function PlayerCardItem({
   // Revealed card or Host View
   return (
     <div
-      className={`rounded-lg p-3 transition-all ${
+      className={`character-card rounded-lg p-3 transition-all ${
         card.revealed
           ? 'bg-slate-900/90 border border-slate-700/80 shadow-sm'
           : 'bg-slate-950/70 border border-slate-800 border-dashed opacity-85'
@@ -66,7 +67,7 @@ export function PlayerCardItem({
       style={isPerk ? { borderRightColor: CARD_COLORS['Перк'] } : {}}
     >
       {/* Top Header: Badge + Host Actions */}
-      <div className="flex items-center justify-between gap-2 mb-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
           <span
             className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded text-white"
@@ -75,12 +76,12 @@ export function PlayerCardItem({
             {card.label}
           </span>
 
-          {isPerk && (
+          {isPerk && (christmas ? <Gift size={15} className="text-amber-300" /> : (
             <span className="text-[10px] text-pink-400 font-semibold flex items-center gap-0.5">
               <Sparkles className="w-3 h-3" />
               Перк
             </span>
-          )}
+          ))}
         </div>
 
         {/* Host Actions: Copy + Reveal Toggle */}
@@ -146,7 +147,7 @@ export function PlayerCardItem({
                   className="px-2 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center gap-1 transition-colors"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>Отозвать</span>
+                  <span>{card.effect ? 'Разрешить повтор' : 'Отозвать'}</span>
                 </button>
               )}
             </div>

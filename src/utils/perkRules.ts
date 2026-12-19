@@ -1,4 +1,4 @@
-import { Card, GameSession, Player } from '../types';
+import type { Card } from '../types';
 
 export interface PerkConfig {
   actionType:
@@ -23,8 +23,36 @@ export interface PerkConfig {
   actionExplanation: string;
 }
 
-// Complete mapping of all 30 Bunker IT perks to actionable mechanics
+// The Christmas deck specifies effects explicitly. Keep text matching for legacy cards.
 export function getPerkConfig(card: Card): PerkConfig {
+  const effect = card.effect;
+  if (effect) {
+    const category = effect.category;
+    switch (effect.actionType) {
+      case 'swap_cards':
+        return { ...effect, requiresTarget: true, requiresSecondTarget: true,
+          actionButtonText: 'Обменять карты', actionExplanation: `Обе карты «${category}» станут видны на табло.` };
+      case 'reroll_target_card':
+        return { ...effect, requiresTarget: true, actionButtonText: 'Заменить карту',
+          actionExplanation: `Откроется новая карта «${category}». Если колода исчерпана, игрок обменяется картами со случайным участником.` };
+      case 'reroll_all_category':
+        return { ...effect, actionButtonText: 'Раздать всем',
+          actionExplanation: `Карты «${category}» обновятся у всех участников, включая выбывших.` };
+      case 'reroll_threat':
+        return { ...effect, actionButtonText: 'Сменить угрозу', actionExplanation: 'Новая угроза сразу появится на табло.' };
+      case 'revive_player':
+        return { ...effect, requiresEliminatedTarget: true, actionButtonText: 'Вернуть в игру',
+          actionExplanation: 'Участник вернётся за стол со своими картами.' };
+      case 'reveal_card':
+        return { ...effect, requiresTarget: true, actionButtonText: 'Открыть карту',
+          actionExplanation: 'Выберите участника и одну из его закрытых карт.' };
+      case 'add_timer':
+        return { ...effect, actionButtonText: 'Добавить 2 минуты', actionExplanation: 'Если таймер на паузе, ведущий сможет запустить его вручную.' };
+      case 'add_status':
+        return { ...effect, requiresTarget: true, actionButtonText: 'Назначить статус',
+          actionExplanation: 'Статус появится на табло. Ведущий учитывает его за столом и снимает после действия.' };
+    }
+  }
   const t = `${card.title} ${card.description}`.toLowerCase();
 
   // 1. Code Review (План Б)

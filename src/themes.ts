@@ -1,5 +1,5 @@
 // Оформление игры. Каждая тема задаёт внешний вид, тексты и свой набор карт (deckId === id темы).
-export type ThemeId = 'it' | 'halloween';
+export type ThemeId = 'christmas' | 'it' | 'halloween';
 
 export interface ThemeInfo {
   id: ThemeId;
@@ -12,6 +12,16 @@ export interface ThemeInfo {
 }
 
 export const THEMES: Record<ThemeId, ThemeInfo> = {
+  christmas: {
+    id: 'christmas',
+    name: 'Бункер: Новый год',
+    icon: '🎄',
+    brandAccent: 'НОВЫЙ ГОД',
+    deckName: 'новогодняя колода',
+    playersWaitText: 'Пока за дверью кружит снег, ведущий готовит новогоднюю раздачу.',
+    rulesGoal:
+      'За дверью метель, а в бункере под ёлкой хватит места лишь половине компании. Убедите остальных, что именно вы поможете пережить катастрофу и вернуть в город праздник.',
+  },
   it: {
     id: 'it',
     name: 'Бункер IT',
@@ -34,7 +44,7 @@ export const THEMES: Record<ThemeId, ThemeInfo> = {
   },
 };
 
-export const DEFAULT_THEME: ThemeId = 'it';
+export const DEFAULT_THEME: ThemeId = 'christmas';
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(THEMES, value);

@@ -4,9 +4,12 @@ import { WorldSection } from './WorldSection';
 import { PlayerCardItem } from './PlayerCardItem';
 import { RoundTimer } from './RoundTimer';
 import { useTheme } from '../themeContext';
-import { ChevronDown, ChevronUp, User, ShieldCheck, Skull, RefreshCw, Clock } from 'lucide-react';
+import { THEMES, type ThemeId } from '../themes';
+import { ChristmasBanner } from './ChristmasDecor';
+import { ChevronDown, ChevronUp, UsersRound, ShieldCheck, Skull, RefreshCw, House, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 
 interface PlayerBoardProps {
+  deckId: ThemeId;
   world: WorldCard[];
   players: Player[];
   timer?: GameTimer;
@@ -15,6 +18,7 @@ interface PlayerBoardProps {
 }
 
 export function PlayerBoard({
+  deckId,
   world,
   players,
   timer,
@@ -22,6 +26,7 @@ export function PlayerBoard({
   isRefreshing = false,
 }: PlayerBoardProps) {
   const theme = useTheme();
+  const christmas = theme.id === 'christmas';
   // State for expanded players (default all expanded like in Streamlit)
   const [collapsedPlayers, setCollapsedPlayers] = useState<Record<string, boolean>>({});
 
@@ -45,7 +50,20 @@ export function PlayerBoard({
   return (
     <div className="space-y-6">
       {/* Header Info */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 shadow-md backdrop-blur-sm">
+      {christmas ? (
+        <ChristmasBanner label="Табло игроков">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs sm:text-sm font-medium">
+            <span className="inline-flex items-center gap-2">
+              <UsersRound size={16} className="text-emerald-300" />
+              За столом {players.filter(p => !p.isEliminated).length} из {players.length}
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <House size={16} className="text-amber-200" />
+              В бункере {players.filter(p => p.inBunker).length} из {Math.floor(players.length / 2)}
+            </span>
+          </div>
+        </ChristmasBanner>
+      ) : <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 shadow-md backdrop-blur-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="theme-display text-xl sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
@@ -81,7 +99,11 @@ export function PlayerBoard({
             </button>
           </div>
         </div>
-      </div>
+      </div>}
+
+      {theme.id !== deckId && (
+        <p className="text-sm text-amber-200">Текущая партия продолжается с картами «{THEMES[deckId].name}». Новая колода появится при следующей раздаче.</p>
+      )}
 
       {/* Synchronized Round Timer for Players (Read-only) */}
       {timer && (timer.isRunning || (timer.remainingSeconds !== undefined && timer.remainingSeconds < timer.initialSeconds)) && (
@@ -95,13 +117,21 @@ export function PlayerBoard({
 
       {/* Players Section */}
       <div>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="text-xl">👥</span>
+            {christmas ? <UsersRound className="text-amber-200" size={21} /> : <span className="text-xl">👥</span>}
             <h2 className="text-lg font-bold text-slate-100 uppercase tracking-wide">
               Игроки ({players.length})
             </h2>
           </div>
+          {christmas && <div className="flex items-center gap-2">
+            <button onClick={expandAll} className="flex gap-1.5 items-center text-xs font-semibold px-2.5 py-2 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800">
+              <ChevronsUpDown size={14} /> Развернуть
+            </button>
+            <button onClick={collapseAll} className="flex gap-1.5 items-center text-xs font-semibold px-2.5 py-2 rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800">
+              <ChevronsDownUp size={14} /> Свернуть
+            </button>
+          </div>}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -124,6 +154,7 @@ export function PlayerBoard({
                 {/* Accordion Header */}
                 <button
                   onClick={() => togglePlayer(player.id)}
+                  aria-expanded={!isCollapsed}
                   className="w-full text-left p-3.5 flex items-center justify-between gap-3 hover:bg-slate-800/50 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -133,7 +164,7 @@ export function PlayerBoard({
                           ? 'bg-rose-950 text-rose-400 border border-rose-800/50'
                           : player.inBunker
                           ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/50'
-                          : 'bg-slate-800 text-slate-200'
+                          : 'player-number bg-slate-800 text-slate-200'
                       }`}
                     >
                       {idx + 1}
@@ -164,7 +195,7 @@ export function PlayerBoard({
                           {player.statuses.map((st, sIdx) => (
                             <span
                               key={sIdx}
-                              className="px-1.5 py-0.5 rounded-md bg-pink-950/80 border border-pink-700/60 text-pink-300 text-[10px] font-medium"
+                              className="px-1.5 py-0.5 whitespace-normal rounded-md bg-pink-950/80 border border-pink-700/60 text-pink-300 text-[10px] font-medium"
                             >
                               {st}
                             </span>
@@ -196,7 +227,7 @@ export function PlayerBoard({
 
                 {/* Accordion Body: Cards */}
                 {!isCollapsed && (
-                  <div className="p-3.5 pt-0 border-t border-slate-800/80 mt-1 space-y-2">
+                  <div className="p-3.5 pt-0 space-y-2">
                     {player.cards.map((card) => (
                       <PlayerCardItem
                         key={card.id}

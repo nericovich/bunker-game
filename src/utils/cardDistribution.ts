@@ -60,7 +60,8 @@ export function formatSingleCard(card: Card): string {
 export function formatPlayerDossier(player: Player, session?: GameSession | null): string {
   const lines: string[] = [];
 
-  lines.push(`🪪 ${gameTitle(session)} — ДОСЬЕ ИГРОКА: ${player.name}`);
+  const christmas = session?.deckId === 'christmas';
+  lines.push(`${christmas ? '🎄' : '🪪'} ${gameTitle(session)} — ДОСЬЕ ИГРОКА: ${player.name}`);
   if (session?.generation_id) {
     lines.push(`Партия #${session.generation_id}`);
   }
@@ -81,7 +82,7 @@ export function formatPlayerDossier(player: Player, session?: GameSession | null
   if (perkCards.length > 0) {
     lines.push('────────────────────────────');
     perkCards.forEach((perk, idx) => {
-      lines.push(`⚡ ПЕРК ${idx + 1}: ${perk.title}`);
+      lines.push(`${christmas ? '🎁' : '⚡'} ПЕРК ${idx + 1}: ${perk.title}`);
       if (perk.description) {
         lines.push(`   ${perk.description}`);
       }
@@ -89,7 +90,9 @@ export function formatPlayerDossier(player: Player, session?: GameSession | null
   }
 
   lines.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  lines.push('⚠️ Храните свои карты в тайне до момента оглашения по команде ведущего!');
+  lines.push(christmas
+    ? '❄️ Держите карты в тайне. Начните с профессии и расскажите, как поможете спасти праздник!'
+    : '⚠️ Храните свои карты в тайне до момента оглашения по команде ведущего!');
 
   return lines.join('\n');
 }

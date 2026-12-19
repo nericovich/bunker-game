@@ -18,17 +18,21 @@ export function DeckViewerModal({ isOpen, onClose, deckId }: DeckViewerModalProp
   useEffect(() => {
     if (!isOpen) return;
 
+    const controller = new AbortController();
     setLoading(true);
-    fetch(`/api/deck/all?deck=${deckId}`)
+    setDeck({});
+    fetch(`/api/deck/all?deck=${deckId}`, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => {
         if (data.deck) setDeck(data.deck);
         setLoading(false);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         console.error('Failed to load deck', err);
         setLoading(false);
       });
+    return () => controller.abort();
   }, [isOpen, deckId]);
 
   if (!isOpen) return null;
@@ -83,7 +87,7 @@ export function DeckViewerModal({ isOpen, onClose, deckId }: DeckViewerModalProp
           </div>
 
           {/* Category Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pb-1 text-xs">
             {categories.map((cat) => (
               <button
                 key={cat}
@@ -117,7 +121,7 @@ export function DeckViewerModal({ isOpen, onClose, deckId }: DeckViewerModalProp
                 return (
                   <div
                     key={i}
-                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between"
+                    className="character-card p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between"
                   >
                     <div>
                       <span

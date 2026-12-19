@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Card, GameSession, Player } from '../types';
 import { WorldSection } from './WorldSection';
+import { ChristmasBanner } from './ChristmasDecor';
 import { PlayerCardItem } from './PlayerCardItem';
 import { PerkActionModal } from './PerkActionModal';
 import { RoundTimer } from './RoundTimer';
@@ -178,7 +179,7 @@ export function HostPanel({
     const nextSession = {
       ...session,
       players: session.players.map((p) =>
-        p.id === player.id ? { ...p, isEliminated: !p.isEliminated } : p
+        p.id === player.id ? { ...p, isEliminated: !p.isEliminated, inBunker: false } : p
       ),
     };
     await onUpdateSession(nextSession);
@@ -189,7 +190,7 @@ export function HostPanel({
     const nextSession = {
       ...session,
       players: session.players.map((p) =>
-        p.id === player.id ? { ...p, inBunker: !p.inBunker } : p
+        p.id === player.id ? { ...p, inBunker: !p.inBunker, isEliminated: false } : p
       ),
     };
     await onUpdateSession(nextSession);
@@ -227,6 +228,7 @@ export function HostPanel({
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Не удалось применить перк');
       if (data.session) {
         await onUpdateSession(data.session);
       }
@@ -236,6 +238,7 @@ export function HostPanel({
       }
     } catch (e) {
       console.error('Failed to apply perk:', e);
+      throw e;
     }
   };
 
@@ -250,7 +253,7 @@ export function HostPanel({
       if (data.session) {
         await onUpdateSession(data.session);
       }
-      setActionNotice('Действие перка отозвано');
+      setActionNotice('Перк снова доступен. Изменения на столе сохранены.');
       setTimeout(() => setActionNotice(null), 3500);
     } catch (e) {
       console.error('Failed to revoke perk:', e);
@@ -279,7 +282,15 @@ export function HostPanel({
 
       {/* Top Banner */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-lg backdrop-blur-md">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {theme === 'christmas' ? (
+          <div className="-m-5 mb-0">
+            <ChristmasBanner label="Панель ведущего">
+              <button onClick={onLogout} className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-2 text-xs font-semibold hover:bg-slate-800">
+                <LogOut size={15} /> Выйти из режима ведущего
+              </button>
+            </ChristmasBanner>
+          </div>
+        ) : <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800/80 text-[10px] font-mono uppercase tracking-widest font-bold">
@@ -306,7 +317,7 @@ export function HostPanel({
               <span>Выйти из режима ведущего</span>
             </button>
           </div>
-        </div>
+        </div>}
 
         {/* Session Settings Controls */}
         <div className="mt-5 pt-4 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
@@ -364,7 +375,7 @@ export function HostPanel({
 
         {/* Theme & deck switcher */}
         <div className="mt-4 pt-4 border-t border-slate-800">
-          <div className="flex flex-col md:flex-row md:items-center gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3">
             <div className="md:w-64 shrink-0">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <Palette className="w-4 h-4 text-rose-400" />
@@ -375,7 +386,7 @@ export function HostPanel({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 md:max-w-lg" role="radiogroup" aria-label="Оформление">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 flex-1" role="radiogroup" aria-label="Оформление">
               {Object.values(THEMES).map((t) => {
                 const isActive = t.id === theme;
                 return (
@@ -469,7 +480,7 @@ export function HostPanel({
 
           {/* Players Management */}
           <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2">
                 <span className="text-xl">🪪</span>
                 <h2 className="text-lg font-bold text-slate-100 uppercase tracking-wide">
@@ -493,7 +504,8 @@ export function HostPanel({
 
                 <button
                   onClick={() => setIsAddPlayerModalOpen(true)}
-                  className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950 transition-all cursor-pointer hover:scale-[1.02]"
+                  disabled={session.players.length >= 30}
+                  className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950 transition-all cursor-pointer hover:scale-[1.02] disabled:opacity-50"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>Добавить игрока</span>
@@ -527,7 +539,7 @@ export function HostPanel({
                                 ? 'bg-rose-950 text-rose-400 border border-rose-800'
                                 : player.inBunker
                                 ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                                : 'bg-slate-800 text-slate-300'
+                              : 'player-number bg-slate-800 text-slate-300'
                             }`}
                           >
                             {idx + 1}
@@ -579,6 +591,17 @@ export function HostPanel({
                               className="px-2 py-0.5 rounded bg-pink-950/90 border border-pink-700/80 text-pink-300 text-[11px] font-semibold"
                             >
                               {st}
+                              <button
+                                type="button"
+                                aria-label={`Снять статус «${st}»`}
+                                className="ml-2 align-middle hover:text-white"
+                                onClick={() => onUpdateSession({
+                                  ...session,
+                                  players: session.players.map(p => p.id === player.id
+                                    ? { ...p, statuses: p.statuses?.filter((_, i) => i !== sIdx) }
+                                    : p),
+                                })}
+                              ><X size={14} /></button>
                             </span>
                           ))}
                         </div>
@@ -586,7 +609,7 @@ export function HostPanel({
 
                       {/* Status / Voting action buttons */}
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/60 text-xs">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             onClick={() => onPlayerCardsAll(player.id, true)}
                             className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 font-semibold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
@@ -619,7 +642,7 @@ export function HostPanel({
                           </button>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             onClick={() => toggleInBunker(player)}
                             className={`px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors ${
@@ -740,7 +763,7 @@ export function HostPanel({
                   <span>Гарантия уникальности карт</span>
                 </div>
                 <p>
-                  Игроку будут автоматически выданы 6 базовых характеристик (Профессия, Биология, Здоровье, Хобби, Багаж, Факт) и {session?.perksPerPlayer ?? 2} перка. Ни одна из выданных карт не будет повторять характеристики уже находящихся за столом участников!
+                  Игрок получит шесть уникальных характеристик. Перков на игрока — {session?.perksPerPlayer ?? 2}. После первых 30 перков они могут повторяться у разных игроков.
                 </p>
               </div>
             </div>

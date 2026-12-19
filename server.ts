@@ -1,10 +1,11 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { createServer as createViteServer } from 'vite';
 import { cardsDeck as embeddedCardsDeck } from './src/data/cardsData.ts';
 import halloweenCardsDeck from './src/data/cardsHalloween.json' with { type: 'json' };
+import christmasCardsDeck from './src/data/cardsChristmas.json' with { type: 'json' };
 import { DEFAULT_THEME, isThemeId, ThemeId } from './src/themes.ts';
+import type { Card, DeckCard, GameTimer, Player } from './src/types.ts';
 
 const appDir = typeof __dirname !== 'undefined' ? __dirname : process.cwd();
 const PORT = Number(process.env.PORT) || 3000;
@@ -13,7 +14,7 @@ const STATE_FILE = path.join(dataDir, '.bunker_session.json');
 const SETTINGS_FILE = path.join(dataDir, '.bunker_settings.json');
 const GM_PASSWORD = process.env.BUNKER_GM_PASSWORD || 'YA2077';
 
-type Deck = Record<string, Array<{ category: string; title: string; description: string }>>;
+type Deck = Record<string, DeckCard[]>;
 
 // Load cards deck with embedded fallback so Docker/VPS/Cloud Run never fail
 let cardsDeck: Deck = {
@@ -46,12 +47,14 @@ for (const p of candidatePaths) {
 console.log('[Bunker IT] Active cards deck categories:', Object.keys(cardsDeck).length);
 
 const decks: Record<ThemeId, Deck> = {
+  christmas: christmasCardsDeck,
   it: cardsDeck,
   halloween: halloweenCardsDeck,
 };
 
 // Sessions created before themes existed have no deckId and use the IT deck
 function deckOf(session: any): Deck {
+  if (!session) return decks[loadTheme()];
   return isThemeId(session?.deckId) ? decks[session.deckId] : decks.it;
 }
 
@@ -156,7 +159,7 @@ function getUsedCardTitles(session: any): Record<string, Set<string>> {
 }
 
 // Draw a strictly unique card for a given category, ensuring no duplicates across players
-function drawUniqueCard(deck: Deck, category: string, usedSet?: Set<string>): { category: string; title: string; description: string } {
+function drawUniqueCard(deck: Deck, category: string, usedSet?: Set<string>): DeckCard {
   const pool = deck[category] || [];
   if (!pool.length) {
     return { category, title: `${category} (Базовый)`, description: 'Информация засекречена' };
@@ -177,6 +180,33 @@ function drawUniqueCard(deck: Deck, category: string, usedSet?: Set<string>): { 
   // If pool runs out (e.g. game exceeds pool size), fall back to safe random
   const fallback = pool[Math.floor(Math.random() * pool.length)];
   return fallback;
+}
+
+// Large tables may need up to 150 perks. Repeat across hands only after exhausting the deck.
+function dealPerks(deck: Deck, used: Set<string>, hand: Card[], count: number, prefix: string) {
+  const inHand = new Set<string>();
+  for (let i = 1; i <= count; i++) {
+    const drawn = drawUniqueCard(deck, 'Перк', used.size < deck.Перк.length ? used : inHand);
+    inHand.add(drawn.title);
+    hand.push({
+      id: `${prefix}_perk${i}`, label: `Перк ${i}`,
+      title: drawn.title, description: drawn.description,
+      effect: drawn.effect as Card['effect'], perk_used: false, revealed: false,
+    });
+  }
+}
+
+function extendTimer(timer: GameTimer, delta: number) {
+  const now = Date.now();
+  const running = timer.isRunning && timer.endsAt !== null;
+  const remaining = running
+    ? Math.max(0, Math.ceil((timer.endsAt! - now) / 1000))
+    : timer.remainingSeconds ?? timer.initialSeconds;
+  const next = Math.max(5, Math.min(3600, remaining + delta));
+  if (running) timer.endsAt = now + next * 1000;
+  timer.remainingSeconds = next;
+  timer.initialSeconds = Math.max(timer.initialSeconds, next);
+  timer.updatedAt = now;
 }
 
 function generateGameSession(playerCount: number, perksPerPlayer: number, deckId: ThemeId) {
@@ -257,17 +287,7 @@ function generateGameSession(playerCount: number, perksPerPlayer: number, deckId
       });
     }
 
-    for (let perkNum = 0; perkNum < perksPerPlayer; perkNum++) {
-      const drawnPerk = drawUniqueCard(deck, 'Перк', usedTitles['Перк']);
-      cards.push({
-        id: `p${pIdx + 1}_perk${perkNum + 1}`,
-        label: `Перк ${perkNum + 1}`,
-        title: drawnPerk.title,
-        description: drawnPerk.description,
-        perk_used: false,
-        revealed: false,
-      });
-    }
+    dealPerks(deck, usedTitles.Перк, cards, perksPerPlayer, `p${pIdx + 1}`);
 
     session.players.push({
       id: `player_${pIdx + 1}`,
@@ -284,7 +304,7 @@ function generateGameSession(playerCount: number, perksPerPlayer: number, deckId
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '512kb' }));
 
   // API Routes
   app.get('/api/health', (req, res) => {
@@ -326,7 +346,7 @@ async function startServer() {
   app.post('/api/session/generate', (req, res) => {
     try {
       const playerCount = Math.max(2, Math.min(30, Number(req.body?.playerCount) || 6));
-      const perksPerPlayer = Math.max(0, Math.min(5, Number(req.body?.perksPerPlayer) ?? 2));
+      const perksPerPlayer = Math.max(0, Math.min(5, Number(req.body?.perksPerPlayer ?? 2)));
 
       const newSession = generateGameSession(playerCount, perksPerPlayer, loadTheme());
       saveSession(newSession);
@@ -452,18 +472,7 @@ async function startServer() {
         session.timer.endsAt = null;
       }
     } else if (action === 'add_time') {
-      const deltaSec = Number(req.body.deltaSeconds) || 30;
-      if (session.timer.isRunning && session.timer.endsAt) {
-        session.timer.endsAt += deltaSec * 1000;
-        const left = Math.max(0, Math.ceil((session.timer.endsAt - now) / 1000));
-        session.timer.remainingSeconds = left;
-        session.timer.initialSeconds = Math.max(session.timer.initialSeconds, left);
-      } else {
-        const cur = session.timer.remainingSeconds ?? session.timer.initialSeconds ?? 60;
-        const newSec = Math.max(5, Math.min(3600, cur + deltaSec));
-        session.timer.remainingSeconds = newSec;
-        session.timer.initialSeconds = Math.max(session.timer.initialSeconds, newSec);
-      }
+      extendTimer(session.timer, Number(req.body.deltaSeconds) || 30);
     }
 
     session.timer.updatedAt = now;
@@ -502,26 +511,22 @@ async function startServer() {
     const session = loadSession();
     if (!session) return res.status(404).json({ error: 'No active session' });
 
-    // Find and mark the perk as used
-    let foundPerk: any = null;
-    let perkOwner: any = null;
-    for (const p of session.players) {
-      for (const c of p.cards) {
-        if (c.id === perkId) {
-          c.perk_used = true;
-          foundPerk = c;
-          perkOwner = p;
-          break;
-        }
-      }
+    const foundPerk = session.players.flatMap((p: Player) => p.cards)
+      .find((c: Card) => c.id === perkId && c.label.startsWith('Перк'));
+    if (!foundPerk || foundPerk.perk_used) {
+      return res.status(409).json({ error: 'Перк отсутствует или уже сыгран' });
+    }
+    const effect = foundPerk.effect;
+    if (effect && (effect.actionType !== action || effect.category !== category)) {
+      return res.status(400).json({ error: 'Действие не соответствует перку' });
     }
 
     let actionLog = '';
 
     switch (action) {
       case 'reroll_threat': {
-        const newThreat = getRandomCard(deckOf(session), 'Угроза');
         const threatCard = session.world.find((w: any) => w.id === 'world_threat');
+        const newThreat = drawUniqueCard(deckOf(session), 'Угроза', new Set([threatCard?.title]));
         if (threatCard) {
           threatCard.title = newThreat.title;
           threatCard.description = newThreat.description;
@@ -537,9 +542,21 @@ async function startServer() {
         const target = session.players.find((p: any) => p.id === targetPlayerId);
         if (target && category) {
           const usedTitles = getUsedCardTitles(session);
-          const newCard = drawUniqueCard(deckOf(session), category, usedTitles[category]);
           const cardToReplace = target.cards.find((c: any) => c.label === category);
           if (cardToReplace) {
+            const deck = deckOf(session);
+            if (effect && usedTitles[category].size >= deck[category].length) {
+              // At 30 players every card is already in play. Swap rather than introduce a duplicate.
+              const others = session.players.filter((p: Player) => p.id !== target.id);
+              const other = others[Math.floor(Math.random() * others.length)];
+              const otherCard = other.cards.find((c: Card) => c.label === category);
+              const { title, description } = cardToReplace;
+              Object.assign(cardToReplace, { title: otherCard.title, description: otherCard.description, revealed: true });
+              Object.assign(otherCard, { title, description, revealed: true });
+              actionLog = `Колода исчерпана. ${target.name} и ${other.name} обменялись картами «${category}».`;
+              break;
+            }
+            const newCard = drawUniqueCard(deck, category, usedTitles[category]);
             cardToReplace.title = newCard.title;
             cardToReplace.description = newCard.description;
             cardToReplace.revealed = true;
@@ -552,7 +569,7 @@ async function startServer() {
       case 'swap_cards': {
         const p1 = session.players.find((p: any) => p.id === targetPlayerId);
         const p2 = session.players.find((p: any) => p.id === secondPlayerId);
-        if (p1 && p2 && category) {
+        if (p1 && p2 && p1 !== p2 && category) {
           const c1 = p1.cards.find((c: any) => c.label === category);
           const c2 = p2.cards.find((c: any) => c.label === category);
           if (c1 && c2) {
@@ -574,15 +591,20 @@ async function startServer() {
 
       case 'reroll_all_category': {
         if (category) {
-          const usedSet = new Set<string>();
-          session.players.forEach((p: any) => {
-            const card = p.cards.find((c: any) => c.label === category);
-            if (card) {
-              const freshCard = drawUniqueCard(deckOf(session), category, usedSet);
-              card.title = freshCard.title;
-              card.description = freshCard.description;
-              card.revealed = true;
+          const shuffled = shuffleArray(deckOf(session)[category] ?? []);
+          const cards = session.players.map((p: Player) => p.cards.find(c => c.label === category)).filter(Boolean);
+          if (!cards.length || shuffled.length < cards.length) break;
+          // A player should actually receive a different card, even at a full table.
+          cards.forEach((card: Card, i: number) => {
+            if (shuffled[i].title === card.title) {
+              const j = (i + 1) % shuffled.length;
+              [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
             }
+          });
+          cards.forEach((card: Card, i: number) => {
+            card.title = shuffled[i].title;
+            card.description = shuffled[i].description;
+            card.revealed = true;
           });
           actionLog = `Категория «${category}» полностью перераздана для всех игроков!`;
         }
@@ -591,10 +613,10 @@ async function startServer() {
 
       case 'revive_player': {
         const target = session.players.find((p: any) => p.id === targetPlayerId);
-        if (target) {
+        if (target?.isEliminated) {
           target.isEliminated = false;
           if (!target.statuses) target.statuses = [];
-          target.statuses.push('🛡️ Спасён перком от увольнения');
+          target.statuses.push(effect ? '🛷 Возвращение на последних санях' : '🛡️ Спасён перком от увольнения');
           actionLog = `Игрок ${target.name} возвращён в игру!`;
         }
         break;
@@ -612,11 +634,17 @@ async function startServer() {
         break;
       }
 
+      case 'add_timer': {
+        extendTimer(session.timer, 120);
+        actionLog = 'Время обсуждения продлено на 2 минуты';
+        break;
+      }
+
       case 'reveal_card': {
         const target = session.players.find((p: any) => p.id === targetPlayerId);
         if (target) {
-          const card = target.cards.find((c: any) => c.id === cardId || c.label === category);
-          if (card) {
+          const card = target.cards.find((c: Card) => cardId ? c.id === cardId : c.label === category);
+          if (card && !card.revealed) {
             card.revealed = true;
             actionLog = `Вскрыта карта «${card.label}: ${card.title}» у игрока ${target.name}`;
           }
@@ -628,6 +656,8 @@ async function startServer() {
         actionLog = `Перк «${foundPerk?.title || perkId}» применён`;
     }
 
+    if (!actionLog) return res.status(400).json({ error: 'Выберите подходящую цель для перка' });
+    foundPerk.perk_used = true;
     saveSession(session);
     res.json({ session, actionLog });
   });
@@ -660,6 +690,9 @@ async function startServer() {
       if (!session) {
         return res.status(404).json({ error: 'Партия ещё не создана' });
       }
+      if (session.players.length >= 30) {
+        return res.status(400).json({ error: 'За столом уже 30 игроков' });
+      }
 
       const playerCategories = ['Профессия', 'Биология', 'Здоровье', 'Хобби', 'Багаж', 'Факт'];
       const deck = deckOf(session);
@@ -686,17 +719,7 @@ async function startServer() {
         });
       }
 
-      for (let perkNum = 0; perkNum < perksCount; perkNum++) {
-        const drawnPerk = drawUniqueCard(deck, 'Перк', usedTitles['Перк']);
-        cards.push({
-          id: `${newPlayerId}_perk${perkNum + 1}`,
-          label: `Перк ${perkNum + 1}`,
-          title: drawnPerk.title,
-          description: drawnPerk.description,
-          perk_used: false,
-          revealed: false,
-        });
-      }
+      dealPerks(deck, usedTitles.Перк, cards, perksCount, newPlayerId);
 
       const newPlayer = {
         id: newPlayerId,
@@ -740,6 +763,7 @@ async function startServer() {
 
   // Vite integration
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, host: '0.0.0.0', port: PORT },
       appType: 'spa',

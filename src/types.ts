@@ -1,4 +1,5 @@
 import type { ThemeId } from './themes';
+import type { PerkConfig } from './utils/perkRules';
 
 export interface Card {
   id: string;
@@ -7,6 +8,7 @@ export interface Card {
   description: string;
   revealed: boolean;
   perk_used?: boolean;
+  effect?: Pick<PerkConfig, 'actionType' | 'category' | 'defaultStatus'>;
 }
 
 export interface WorldCard {
@@ -62,6 +64,7 @@ export interface DeckCard {
   category: string;
   title: string;
   description: string;
+  effect?: { actionType: string; category?: string; defaultStatus?: string };
 }
 
 export type Role = 'player' | 'host';

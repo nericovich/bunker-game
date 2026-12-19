@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { GameTimer, Role } from '../types';
-import { Shield, BookOpen, Clock, RefreshCw, Radio, Lock } from 'lucide-react';
+import { Layers, BookOpen, Clock, RefreshCw, Radio, KeyRound, UserRound } from 'lucide-react';
 import { useTheme } from '../themeContext';
+import { Garland } from './ChristmasDecor';
 
 interface HeaderProps {
   role: Role;
   onSelectRole: (role: Role) => void;
   onOpenDeck: () => void;
+  onOpenRules: () => void;
   onToggleTimer: () => void;
   showTimer: boolean;
   onRefresh: () => void;
@@ -19,6 +21,7 @@ export function Header({
   role,
   onSelectRole,
   onOpenDeck,
+  onOpenRules,
   onToggleTimer,
   showTimer,
   onRefresh,
@@ -28,6 +31,7 @@ export function Header({
 }: HeaderProps) {
   const isHost = role === 'host';
   const theme = useTheme();
+  const christmas = theme.id === 'christmas';
   const [displaySeconds, setDisplaySeconds] = useState<number>(60);
 
   useEffect(() => {
@@ -52,20 +56,20 @@ export function Header({
   };
   return (
     <header className="sticky top-0 z-40 bg-slate-950/90 border-b border-slate-800/90 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="game-header max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center font-black text-white shadow-lg shadow-rose-950/50">
+        <div className="flex items-center gap-2.5">
+          {christmas ? <img width="40" height="40" src="/snowflake.svg" alt="" /> : <div className="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center font-black text-white shadow-lg shadow-rose-950/50">
             <span className="text-lg">{theme.icon}</span>
-          </div>
+          </div>}
           <div>
             <div className="flex items-center gap-2">
-              <span className="theme-display font-black text-lg text-white tracking-wider">
-                БУНКЕР <span className="text-rose-500">{theme.brandAccent}</span>
+              <span className="theme-display font-black text-base sm:text-lg text-white tracking-wider">
+                БУНКЕР <span className={christmas ? 'text-amber-200' : 'text-rose-500'}>{theme.brandAccent}</span>
               </span>
-              <span className="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 hidden sm:inline-block">
+              {!christmas && <span className="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 hidden sm:inline-block">
                 v2.0
-              </span>
+              </span>}
             </div>
             {generationId && (
               <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -77,7 +81,7 @@ export function Header({
         </div>
 
         {/* Role Navigation Switcher */}
-        <div className="bg-slate-900 border border-slate-800 p-1 rounded-xl flex items-center gap-1 shadow-inner">
+        <div className="order-last md:order-none w-full md:w-auto bg-slate-900 border border-slate-800 p-1 rounded-xl flex items-center gap-1 shadow-inner max-md:*:flex-1 max-md:*:justify-center">
           <button
             onClick={() => onSelectRole('player')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
@@ -86,7 +90,7 @@ export function Header({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <span>🪪</span>
+            {christmas ? <UserRound size={15} /> : <span>🪪</span>}
             <span>Игрок</span>
           </button>
 
@@ -98,17 +102,17 @@ export function Header({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <span>🔐</span>
+            {christmas ? <KeyRound size={15} /> : <span>🔐</span>}
             <span>Ведущий</span>
           </button>
         </div>
 
         {/* Action Tools */}
-        <div className="flex items-center gap-2">
+        <div className="header-tools flex items-center gap-1.5">
           {isHost ? (
             <button
               onClick={onToggleTimer}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border cursor-pointer ${
+              className={`timer-shortcut px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border cursor-pointer ${
                 showTimer
                   ? 'bg-amber-950/80 text-amber-300 border-amber-800/80'
                   : 'bg-slate-900 hover:bg-slate-850 text-slate-300 border-slate-800 hover:border-slate-700'
@@ -116,11 +120,11 @@ export function Header({
               title="Переключить таймер раунда"
             >
               <Clock className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Таймер</span>
+              <span className="hidden lg:inline">Таймер</span>
             </button>
           ) : timer && (timer.isRunning || (timer.remainingSeconds !== undefined && timer.remainingSeconds < timer.initialSeconds)) ? (
             <div
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold font-mono flex items-center gap-1.5 border ${
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold font-mono hidden sm:flex items-center gap-1.5 border ${
                 timer.isRunning
                   ? 'bg-amber-950/80 text-amber-300 border-amber-800/80 animate-pulse'
                   : 'bg-slate-900 text-slate-300 border-slate-800'
@@ -133,24 +137,33 @@ export function Header({
           ) : null}
 
           <button
+            onClick={onOpenRules}
+            className="p-2 lg:px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            title="Правила игры"
+          >
+            <BookOpen size={15} className="text-amber-300" />
+            <span className="hidden lg:inline">Правила</span>
+          </button>
+          <button
             onClick={onOpenDeck}
-            className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-850 text-slate-300 border border-slate-800 hover:border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="p-2 lg:px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors"
             title="Просмотр всей колоды 300 карт"
           >
-            <BookOpen className="w-3.5 h-3.5 text-rose-400" />
-            <span className="hidden sm:inline">Колода карт</span>
+            <Layers size={15} className="text-rose-400" />
+            <span className="hidden lg:inline">Колода карт</span>
           </button>
 
           <button
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-850 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
             title="Обновить состояние партии"
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-rose-400' : ''}`} />
           </button>
         </div>
       </div>
+      {christmas && <Garland />}
     </header>
   );
 }

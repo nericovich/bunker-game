@@ -5,3 +5,6 @@ dist
 .env
 .bunker_session.json
 *.log
+
+.bunker_settings.json
+tests

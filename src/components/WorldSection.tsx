@@ -1,6 +1,7 @@
 import React from 'react';
 import { WorldCard, Role } from '../types';
-import { Eye, EyeOff, ShieldAlert, Building2, Flame } from 'lucide-react';
+import { Eye, EyeOff, ShieldAlert, Building2, Flame, Snowflake, House, BellRing, Globe2 } from 'lucide-react';
+import { useTheme } from '../themeContext';
 
 interface WorldSectionProps {
   worldCards: WorldCard[];
@@ -9,22 +10,27 @@ interface WorldSectionProps {
 }
 
 export function WorldSection({ worldCards, role, onToggleReveal }: WorldSectionProps) {
+  const christmas = useTheme().id === 'christmas';
   const getIcon = (id: string) => {
+    if (christmas) {
+      const Icon = id.includes('apocalypse') ? Snowflake : id.includes('bunker') ? House : BellRing;
+      return <Icon size={17} style={{ color: `var(--${id.replace('_', '-')}-label)` }} />;
+    }
     if (id.includes('apocalypse')) return <Flame className="w-4 h-4 text-rose-400" />;
     if (id.includes('bunker')) return <Building2 className="w-4 h-4 text-blue-400" />;
     return <ShieldAlert className="w-4 h-4 text-amber-400" />;
   };
 
   return (
-    <div className="mb-8">
-      <div className="flex items-center justify-between mb-3">
+    <div>
+      <div className="flex items-center justify-between flex-wrap gap-1 mb-3">
         <div className="flex items-center gap-2">
-          <span className="text-xl">🌍</span>
+          {christmas ? <Globe2 size={21} className="text-amber-200" /> : <span className="text-xl">🌍</span>}
           <h2 className="text-lg font-bold text-slate-100 uppercase tracking-wide">Мир партии</h2>
         </div>
         {role === 'host' && (
           <span className="text-xs text-slate-400">
-            Ведущий может скрывать или открывать карты мира для игроков
+            Открытые карты видны всем игрокам
           </span>
         )}
       </div>
@@ -32,6 +38,8 @@ export function WorldSection({ worldCards, role, onToggleReveal }: WorldSectionP
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {worldCards.map((card) => {
           const isPlayerHidden = role === 'player' && !card.revealed;
+          const label = christmas ? card.label.replace(/^\S+\s+/, '') : card.label;
+          const accent = `var(--${card.id.replace('_', '-')}-accent, ${card.accent_color})`;
 
           if (isPlayerHidden) {
             return (
@@ -43,7 +51,7 @@ export function WorldSection({ worldCards, role, onToggleReveal }: WorldSectionP
                   <div className="flex items-center gap-1.5 mb-2">
                     {getIcon(card.id)}
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      {card.label}
+                      {label}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-slate-500 font-semibold text-sm mt-3">
@@ -61,8 +69,8 @@ export function WorldSection({ worldCards, role, onToggleReveal }: WorldSectionP
           return (
             <div
               key={card.id}
-              className="relative bg-slate-900/90 border-l-4 rounded-xl p-4 shadow-md transition-all hover:shadow-lg backdrop-blur-sm"
-              style={{ borderLeftColor: `var(--${card.id.replace('_', '-')}-accent, ${card.accent_color})` }}
+              className="world-card relative bg-slate-900/90 border-l-4 rounded-xl p-4 shadow-md transition-all hover:shadow-lg backdrop-blur-sm"
+              style={{ '--accent': accent, borderLeftColor: accent } as React.CSSProperties}
             >
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
@@ -71,7 +79,7 @@ export function WorldSection({ worldCards, role, onToggleReveal }: WorldSectionP
                     className="text-xs font-bold uppercase tracking-wider"
                     style={{ color: `var(--${card.id.replace('_', '-')}-label, ${card.label_color})` }}
                   >
-                    {card.label}
+                    {label}
                   </span>
                 </div>
 
