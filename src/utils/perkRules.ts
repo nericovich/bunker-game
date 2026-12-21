@@ -20,7 +20,9 @@ export const PERK_TIMER_MINUTES = 2;
 // Действие перка задаётся в колоде (поля action / actionCategory / status карты).
 // Перки без действия (например, из старых сохранённых партий) просто ставят статус.
 export function getPerkConfig(card: Card): PerkConfig {
-  const action: PerkAction = isPerkAction(card.action) ? card.action : 'add_status';
+  // В сохранённых раздачах и комнатах тайный просмотр раньше был публичным вскрытием.
+  const legacyPeek = card.action === 'reveal_card' && card.title === 'Включить дебаг-логи (Вскрытие)';
+  const action: PerkAction = legacyPeek ? 'peek_card' : isPerkAction(card.action) ? card.action : 'add_status';
   const category = card.actionCategory;
   const inCategory = category ? `«${category}»` : 'выбранной категории';
 
@@ -80,6 +82,14 @@ export function getPerkConfig(card: Card): PerkConfig {
         actionExplanation: 'Восстановит выбывшего игрока обратно в активную игру.',
       };
 
+    case 'peek_card':
+      return {
+        actionType: action,
+        requiresTarget: true,
+        actionButtonText: 'Посмотреть тайно',
+        actionExplanation: 'Карта останется закрытой. Результат увидят только владелец перка и ведущий.',
+      };
+
     case 'reveal_card':
       return {
         actionType: action,
@@ -93,7 +103,7 @@ export function getPerkConfig(card: Card): PerkConfig {
         actionType: action,
         requiresUsedPerk: true,
         actionButtonText: 'Отменить применённый перк',
-        actionExplanation: 'Вернёт выбранный перк и отменит его действие. Если результат уже изменился, отмена не сработает и оба перка сохранят своё состояние.',
+        actionExplanation: 'Вернёт перк другому игроку и отменит его действие. Если результат уже изменился, оба перка сохранят своё состояние.',
       };
 
     case 'add_timer':

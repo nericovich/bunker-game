@@ -138,15 +138,17 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true, 
   app.use('/api', (req, res, next) => {
     if (req.method !== 'POST') return next();
     const current = loadSession(false);
-    if (req.body?.revision !== undefined && req.body.revision !== (current?.revision ?? null)) {
+    // На пустом столе нет версии партии, но другая вкладка уже могла выбрать другую колоду.
+    if ((req.body?.revision !== undefined && req.body.revision !== (current?.revision ?? null)) ||
+        (req.body?.expectedTheme !== undefined && req.body.expectedTheme !== loadTheme())) {
       return conflict(res);
     }
     res.locals.session = current;
     next();
   });
 
-  function commit(session: GameSession | null) {
-    if (session) checkCapacity(session);
+  function commit(session: GameSession | null, previousOccupancy?: number) {
+    if (session) checkCapacity(session, previousOccupancy);
     const theme = loadTheme();
     writeSession(session);
     broadcast(session, theme);
@@ -155,9 +157,11 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true, 
   app.post('/api/settings/theme', (req, res) => {
     const theme = req.body?.theme;
     if (!isThemeId(theme)) throw new GameError('Неизвестное оформление');
-    writeTheme(theme);
-    broadcast(res.locals.session, theme);
-    res.json({ theme });
+    const session: GameSession | null = res.locals.session;
+    const revision = writeTheme(theme);
+    if (session) session.revision = revision;
+    broadcast(session, theme);
+    res.json({ session, theme });
   });
 
   app.post('/api/session/generate', (req, res) => {
@@ -180,8 +184,9 @@ export function createApp({ dataDir, gmPassword, decks, seedDemoSession = true, 
     if (!session || incoming.revision !== session.revision || incoming.generation_id !== session.generation_id) {
       return conflict(res);
     }
+    const previousOccupancy = session.players.filter(p => p.inBunker).length;
     editBoard(session, incoming);
-    commit(session);
+    commit(session, previousOccupancy);
     res.json({ session });
   });
 

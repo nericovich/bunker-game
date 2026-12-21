@@ -22,18 +22,21 @@ export function PlayerCardItem({
   onTogglePerk,
   onOpenPerkModal,
 }: PlayerCardItemProps) {
-  const [isCopied, setIsCopied] = useState(false);
+  const [copied, setCopied] = useState<'card' | 'peek' | null>(null);
   const isPerk = card.label.startsWith('Перк');
   const baseCategory = isPerk ? 'Перк' : card.label;
   const categoryColor = CARD_COLORS[baseCategory] || '#475569';
   const christmas = useTheme().id === 'christmas';
 
-  const handleCopy = async () => {
-    const text = formatSingleCard(card);
-    const ok = await copyTextToClipboard(text);
+  const peek = role === 'host' && card.peek
+    ? `Тайный просмотр · ${card.peek.playerName} · ${card.peek.label}\n${card.peek.title}\n${card.peek.description}`
+    : null;
+  const handleCopy = async (source: 'card' | 'peek') => {
+    const text = source === 'card' ? formatSingleCard(card) : peek;
+    const ok = text && await copyTextToClipboard(text);
     if (ok) {
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 2000);
+      setCopied(source);
+      setTimeout(() => setCopied(null), 2000);
     }
   };
 
@@ -90,16 +93,16 @@ export function PlayerCardItem({
         {role === 'host' && (
           <div className="flex items-center gap-2">
             <button
-              onClick={handleCopy}
+              onClick={() => handleCopy('card')}
               className={`px-1.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 transition-all ${
-                isCopied
+                copied === 'card'
                   ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
               }`}
               title="Скопировать эту карту в текстовом формате"
             >
-              {isCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-              <span>{isCopied ? 'Скопировано!' : 'Копия'}</span>
+              {copied === 'card' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              <span>{copied === 'card' ? 'Скопировано!' : 'Копия'}</span>
             </button>
 
             {onToggleReveal && (
@@ -132,6 +135,19 @@ export function PlayerCardItem({
       <div className="text-xs text-slate-300 leading-relaxed">
         {card.description}
       </div>
+
+      {peek && (
+        <div className="mt-2 rounded-lg bg-slate-950/70 p-2 text-xs">
+          <p className="whitespace-pre-line text-slate-200">{peek}</p>
+          <button
+            onClick={() => handleCopy('peek')}
+            className="mt-2 flex items-center gap-1 rounded bg-slate-800 px-2 py-1 text-sky-200 hover:bg-slate-700"
+          >
+            <Copy size={12} />
+            {copied === 'peek' ? 'Скопировано!' : 'Скопировать для владельца перка'}
+          </button>
+        </div>
+      )}
 
       {/* Perk Actions & Statuses */}
       {isPerk && perksEnabled && (

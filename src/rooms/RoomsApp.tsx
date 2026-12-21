@@ -5,6 +5,7 @@ import { PHASE_NAMES, type RoomView } from "./types";
 import type { Card } from "../types";
 import { DEFAULT_THEME, isThemeId, THEMES, type ThemeId } from "../themes";
 import { PerkActionModal } from "../components/PerkActionModal";
+import { canSelectForUndo } from "../game/engine";
 import "./rooms.css";
 
 export default function RoomsApp() {
@@ -709,6 +710,13 @@ export default function RoomsApp() {
                         </span>
                         <h3>{c.title}</h3>
                         <p>{c.description}</p>
+                        {c.peek && (
+                          <div className="room-note">
+                            <strong>Тайный просмотр · {c.peek.playerName} · {c.peek.label}</strong>
+                            <h4>{c.peek.title}</h4>
+                            <p>{c.peek.description}</p>
+                          </div>
+                        )}
                         {view.phase === "reveal" &&
                           !me.isEliminated &&
                           !c.revealed &&
@@ -828,8 +836,7 @@ export default function RoomsApp() {
                             )}
                           {view.host &&
                             view.deckId !== "halloween" &&
-                            c.perk_used &&
-                            c.action !== "undo_perk" &&
+                            canSelectForUndo(view.session!, c) &&
                             ["reveal", "discussion"].includes(view.phase) &&
                             btn("Отменить перк", () =>
                               send("UNDO_PERK", { perkId: c.id }),

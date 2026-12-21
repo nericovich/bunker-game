@@ -17,7 +17,7 @@ import { GameError, isValidSession } from "../game/engine";
 import { DEFAULT_THEME, isThemeId, type ThemeId } from "../themes";
 import type { GameSession } from "../types";
 import type { Deck } from "../game/deck";
-import { command, closeBallot, projectRoom } from "./engine";
+import { command, closeBallot, projectRoom, roomFromSession } from "./engine";
 import type { RoomState } from "./types";
 
 const scrypt = promisify(scryptCallback);
@@ -383,25 +383,7 @@ export function roomServer(
       const id = `legacy-${session.generation_id}`;
       const existing = await db.room.findUnique({ where: { id } });
       if (existing) return res.json({ id });
-      const deckId = session.deckId ?? "it";
-      const state: RoomState = {
-        phase: "reveal",
-        deckId,
-        theme: deckId,
-        perks: session.perksPerPlayer,
-        capacity: Math.max(1, Math.floor(session.players.length / 2)),
-        round: 1,
-        seats: session.players.map((p) => ({
-          id: p.id,
-          name: p.name,
-          ready: true,
-        })),
-        session,
-        revealed: [],
-        ballots: [],
-        requests: [],
-        effects: [],
-      };
+      const state = roomFromSession(session);
       await db.room.create({
         data: {
           id,

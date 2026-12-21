@@ -7,6 +7,8 @@ import christmasDeck from '../data/cardsChristmas.json';
 import itDeck from '../data/cards.json';
 import halloweenDeck from '../data/cardsHalloween.json';
 import type { Deck } from '../game/deck';
+import { generateGameSession } from '../game/engine';
+import type { GameSession } from '../types';
 import { createApp } from './app';
 
 const PASSWORD = 'test-password';
@@ -368,6 +370,40 @@ describe('сохранение и защита снимков', () => {
     expect((await (await get('/api/session', a)).json()).session).toBeNull();
   });
 
+  it('смена темы отзывает старую версию и не даёт молча перераздать другую колоду', async () => {
+    const { post, get, login, base } = await start();
+    const a = await login(), b = await login();
+    const { session } = await (await post('/api/session/generate', {}, a)).json();
+    const events = openEvents(base + '/api/events');
+    const before = await events.next();
+    const revision = session.revision;
+    const changed = await (await post('/api/settings/theme', { theme: 'it', revision, expectedTheme: 'christmas' }, a)).json();
+    expect(changed.session).toEqual({ ...session, revision: changed.session.revision });
+    expect(changed.session.revision).toBeGreaterThan(revision);
+    const after = await events.next();
+    expect(after.theme).toBe('it');
+    expect(after.session).toEqual({ ...before.session, revision: changed.session.revision });
+    expect((await post('/api/session/generate', { revision, playerCount: 2 }, b)).status).toBe(409);
+    expect((await post('/api/settings/theme', { revision, theme: 'halloween' }, b)).status).toBe(409);
+    const fresh = await (await get('/api/session', b)).json();
+    expect(fresh.session).toEqual(changed.session);
+    expect(fresh.theme).toBe('it');
+    const deal = await post('/api/session/generate', { revision: fresh.session.revision, expectedTheme: fresh.theme }, b);
+    expect((await deal.json()).session.deckId).toBe('it');
+  });
+
+  it('проверяет выбор колоды между вкладками и на пустом столе', async () => {
+    const { post, get, login } = await start();
+    const a = await login(), b = await login();
+    const old = { revision: null, expectedTheme: 'christmas' };
+    expect((await post('/api/settings/theme', { ...old, theme: 'it' }, a)).status).toBe(200);
+    expect((await post('/api/session/generate', old, b)).status).toBe(409);
+    expect((await post('/api/settings/theme', { ...old, theme: 'halloween' }, b)).status).toBe(409);
+    expect(await (await get('/api/session', b)).json()).toMatchObject({ session: null, theme: 'it' });
+    const deal = await post('/api/session/generate', { revision: null, expectedTheme: 'it' }, b);
+    expect((await deal.json()).session.deckId).toBe('it');
+  });
+
   it('создаёт отсутствующий DATA_DIR, не теряет раздачу при перезапуске', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bunker-storage-'));
     cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -467,10 +503,11 @@ describe('сохранение и защита снимков', () => {
   });
 
   it('Ctrl + Z возвращает исходную угрозу и не выдаёт историю игрокам', async () => {
-    const { post, get, login } = await start();
+    const { post, get, login, dataDir } = await start();
     const token = await login();
-    await post('/api/settings/theme', { theme: 'it' }, token);
-    const { session } = await (await post('/api/session/generate', { playerCount: 6, perksPerPlayer: 5 }, token)).json();
+    // Фиксированная раздача гарантирует разных владельцев угрозы и Ctrl + Z.
+    const session = generateGameSession(decks.it, 'it', 6, 5, () => 0);
+    fs.writeFileSync(path.join(dataDir, '.bunker_session.json'), JSON.stringify(session));
     const cards = session.players.flatMap((p: any) => p.cards);
     const threat = cards.find((c: any) => c.action === 'reroll_threat');
     const cancel = cards.find((c: any) => c.title.startsWith('Ctrl + Z'));
@@ -488,5 +525,29 @@ describe('сохранение и защита снимков', () => {
     const updated = restored.players.flatMap((p: any) => p.cards);
     expect(updated.find((c: any) => c.id === threat.id).perk_used).toBe(false);
     expect(updated.find((c: any) => c.id === cancel.id).perk_used).toBe(true);
+  });
+
+  it('повторная выдача снятого статуса не делает прежний перк доступным для Ctrl + Z', async () => {
+    const { post, get, login, dataDir } = await start();
+    const token = await login();
+    const session = generateGameSession(decks.it, 'it', 6, 5, () => 0);
+    fs.writeFileSync(path.join(dataDir, '.bunker_session.json'), JSON.stringify(session));
+    const cards = session.players.flatMap(p => p.cards);
+    const strike = cards.find(c => c.title === 'Забастовка разработчиков')!;
+    const second = cards.find(c => c.title === 'Парное программирование')!;
+    const cancel = cards.find(c => c.title === 'Ctrl + Z (Отмена)')!;
+    const apply = (data: object) => post('/api/perks/apply', data, token);
+    const targetPlayerId = session.players[2].id;
+    const played: GameSession = (await (await apply({ perkId: strike.id, targetPlayerId })).json()).session;
+    played.players[2].statuses = [];
+    expect((await post('/api/session/update', { session: played }, token)).status).toBe(200);
+    const current = (await (await apply({ perkId: second.id, targetPlayerId, statusText: strike.status })).json()).session;
+    expect((await apply({ perkId: cancel.id, usedPerkId: strike.id })).status).toBe(400);
+    expect((await (await get('/api/session', token)).json()).session).toEqual(current);
+    const view: GameSession = (await (await get('/api/session')).json()).session;
+    const visible = view.players.flatMap(p => p.cards);
+    expect(visible.find(c => c.id === strike.id)?.canUndo).toBe(false);
+    expect(visible.find(c => c.id === second.id)?.canUndo).toBe(true);
+    expect((await apply({ perkId: cancel.id, usedPerkId: second.id })).status).toBe(200);
   });
 });

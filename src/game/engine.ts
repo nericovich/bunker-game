@@ -291,6 +291,27 @@ function addStatus(player: Player, status: string) {
   if (!player.statuses.includes(status)) player.statuses.push(status);
 }
 
+// После ручного снятия повторная выдача такого же статуса — уже другой эффект.
+export function removeStatus(session: GameSession, player: Player, status: string) {
+  player.statuses = player.statuses?.filter(s => s !== status);
+  for (const owner of session.players) {
+    for (const card of owner.cards) {
+      if (card.applied?.playerId === player.id && card.applied.status === status) delete card.applied;
+    }
+  }
+}
+
+export function hasActiveStatus(session: GameSession, perk: Card) {
+  const applied = perk.applied;
+  return !!applied && session.players.some(p => p.id === applied.playerId && p.statuses?.includes(applied.status));
+}
+
+// Участники комнаты не получают чужих полей action и applied.
+export function canSelectForUndo(session: GameSession, card: Card): boolean {
+  return !!card.perk_used && card.label.startsWith(PERK_CATEGORY) && card.canUndo !== false &&
+    card.action !== 'undo_perk' && (card.action !== 'add_status' || hasActiveStatus(session, card));
+}
+
 function cardFace({ title, description, revealed }: Card | WorldCard) {
   return { title, description, revealed };
 }
@@ -391,10 +412,16 @@ export function applyPerk(session: GameSession, deck: Deck, payload: PerkPayload
       break;
     }
 
+    case 'peek_card':
     case 'reveal_card': {
       const target = requirePlayer(session, payload.targetPlayerId);
       const card = target.cards.find((c) => payload.cardId ? c.id === payload.cardId : c.label === payload.category);
-      if (!card || card === perk || card.revealed) throw new GameError('Не выбрана закрытая карта для вскрытия');
+      if (!card || card === perk || card.revealed) throw new GameError('Не выбрана закрытая карта');
+      if (config.actionType === 'peek_card') {
+        perk.peek = { playerName: target.name, label: card.label, title: card.title, description: card.description };
+        log = `Передайте результат тайного просмотра лично игроку «${owner.name}». Карта осталась закрытой.`;
+        break;
+      }
       changeCard(history, card);
       log = `Вскрыта карта «${card.label}: ${card.title}» у игрока ${target.name}`;
       break;
@@ -403,6 +430,7 @@ export function applyPerk(session: GameSession, deck: Deck, payload: PerkPayload
     case 'undo_perk': {
       const undone = findPerk(session, payload.usedPerkId ?? '');
       if (!undone || !undone.perk.perk_used || undone.perk.id === perk.id) throw new GameError('Не выбран сыгранный перк для отмены');
+      if (undone.owner.id === owner.id) throw new GameError('Можно отменить только перк другого игрока');
       undoPerk(session, undone.perk.id);
       log = `Перк «${undone.perk.title}» игрока ${undone.owner.name} отменён`;
       break;
@@ -474,8 +502,12 @@ export function undoPerk(session: GameSession, perkId: string) {
     restoreChanges(session, history);
     delete session.perkHistory![perk.id];
     if (!Object.keys(session.perkHistory!).length) delete session.perkHistory;
-  } else if (!perk.applied) {
-    throw new GameError('Для этого перка нет сохранённого действия для отмены');
+  } else if (perk.peek) {
+    delete perk.peek;
+  } else if (!hasActiveStatus(session, perk)) {
+    throw new GameError(perk.action === 'add_status'
+      ? 'Статус уже снят или игрок покинул партию. Отменить перк нельзя.'
+      : 'Для этого перка нет сохранённого действия для отмены');
   }
   perk.perk_used = false;
   if (perk.applied) {
@@ -496,7 +528,8 @@ function isValidCard(c: unknown): boolean {
   return isObject(c) && isString(c.id) && isString(c.label) && isString(c.title) && isString(c.description) && typeof c.revealed === 'boolean';
 }
 
-// Партию целиком присылает только /api/session/update: битая партия сломала бы все следующие запросы
+// Общая проверка структуры для старых сохранений, импорта и правок стола.
+// В старых партиях длина имени не ограничивалась. Проверяем её при вводе нового имени.
 export function isValidSession(value: unknown): value is GameSession {
   if (!isObject(value) || !Array.isArray(value.players) || !Array.isArray(value.world)) return false;
   if (value.players.length > MAX_PLAYERS || !value.world.every(isValidCard)) return false;
@@ -505,7 +538,6 @@ export function isValidSession(value: unknown): value is GameSession {
       isObject(p) &&
       isString(p.id) &&
       isString(p.name) &&
-      p.name.length <= MAX_NAME_LENGTH &&
       Array.isArray(p.cards) &&
       p.cards.every(isValidCard) &&
       (p.statuses === undefined || (Array.isArray(p.statuses) && p.statuses.every(isString)))
@@ -522,11 +554,12 @@ export function redactSession(session: GameSession): GameSession {
     world: session.world.map((w) => (w.revealed ? w : { ...w, title: '', description: '' })),
     players: session.players.map((p) => ({
       ...p,
-      cards: p.cards.map(({ id, label, revealed, title, description, perk_used }) =>
-        revealed
-          ? { id, label, revealed, title, description, perk_used }
-          : { id, label, revealed, title: '', description: '' }
-      ),
+      cards: p.cards.map(card => {
+        const { id, label, revealed, title, description, perk_used } = card;
+        if (!revealed) return { id, label, revealed, title: '', description: '' };
+        return { id, label, revealed, title, description, perk_used,
+          ...(perk_used && { canUndo: canSelectForUndo(session, card) }) };
+      }),
     })),
   };
 }

@@ -5,6 +5,7 @@ import type { GameSession } from '../types';
 import { DEFAULT_THEME, isThemeId, type ThemeId } from '../themes';
 import type { Deck } from '../game/deck';
 import { generateGameSession, isValidSession, newTimer } from '../game/engine';
+import { restoreLegacyVoteTargets } from '../game/votePerks';
 
 function readJson(filename: string) {
   try {
@@ -34,11 +35,28 @@ export function createStore(dataDir: string, decks: Record<ThemeId, Deck>, seedD
   const settingsFile = path.join(dataDir, '.bunker_settings.json');
   let lastRevision = 0;
 
-  function loadTheme(): ThemeId {
+  function loadSettings(): { theme: ThemeId; revision: number } {
     const settings = readJson(settingsFile);
-    if (settings === undefined) return DEFAULT_THEME;
-    if (!isThemeId(settings?.theme)) throw new Error('Некорректное сохранение оформления');
-    return settings.theme;
+    if (settings === undefined) return { theme: DEFAULT_THEME, revision: 0 };
+    if (!isThemeId(settings?.theme) || (settings.revision != null && !Number.isSafeInteger(settings.revision))) {
+      throw new Error('Некорректное сохранение оформления');
+    }
+    const revision = settings.revision ?? 0;
+    lastRevision = Math.max(lastRevision, revision);
+    return { theme: settings.theme, revision };
+  }
+
+  function loadTheme(): ThemeId {
+    return loadSettings().theme;
+  }
+
+  // Смена темы меняет колоду следующей раздачи. Версия хранится вместе
+  // с темой, чтобы при сбое не пришлось согласовывать запись двух файлов.
+  function writeTheme(theme: ThemeId) {
+    const revision = Math.max(Date.now(), lastRevision + 1);
+    writeJson(settingsFile, { theme, revision });
+    lastRevision = revision;
+    return revision;
   }
 
   function deckOf(session: GameSession | null): Deck {
@@ -54,10 +72,11 @@ export function createStore(dataDir: string, decks: Record<ThemeId, Deck>, seedD
   }
 
   function loadSession(seed = seedDemo): GameSession | null {
+    const settings = loadSettings();
     const saved = readJson(stateFile);
     if (saved === undefined) {
       if (!seed) return null;
-      const theme = loadTheme();
+      const { theme } = settings;
       const demo = generateGameSession(decks[theme], theme, 6, 2);
       demo.players[0].cards[0].revealed = true;
       demo.players[1].cards[0].revealed = true;
@@ -74,7 +93,6 @@ export function createStore(dataDir: string, decks: Record<ThemeId, Deck>, seedD
       throw new Error('Некорректное сохранение партии');
     }
 
-    saved.revision ??= 0;
     saved.timer ??= newTimer();
     const deck = deckOf(saved);
     for (const player of saved.players) {
@@ -90,11 +108,10 @@ export function createStore(dataDir: string, decks: Record<ThemeId, Deck>, seedD
         card.status = original.status;
       }
     }
+    if (!saved.revision) restoreLegacyVoteTargets(saved);
+    saved.revision = Math.max(saved.revision ?? 0, settings.revision);
     return saved;
   }
 
-  return {
-    loadSession, writeSession, loadTheme, deckOf,
-    writeTheme: (theme: ThemeId) => writeJson(settingsFile, { theme }),
-  };
+  return { loadSession, writeSession, loadTheme, writeTheme, deckOf };
 }

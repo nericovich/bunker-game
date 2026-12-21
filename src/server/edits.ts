@@ -1,5 +1,5 @@
 import type { GameSession } from '../types';
-import { GameError, isValidSession } from '../game/engine';
+import { GameError, isValidSession, MAX_NAME_LENGTH, removeStatus } from '../game/engine';
 
 // Only the fields editable on the host board can be imported from a tab.
 // The deck, timers, card contents and undo history always come from the server.
@@ -11,16 +11,26 @@ export function editBoard(current: GameSession, incoming: unknown) {
 
   current.players.forEach((player, index) => {
     const edit = incoming.players[index];
-    if (edit.id !== player.id || !edit.name.trim() || edit.cards.length !== player.cards.length ||
+    if (edit.id !== player.id || edit.cards.length !== player.cards.length ||
         (edit.inBunker !== undefined && typeof edit.inBunker !== 'boolean') ||
         (edit.isEliminated !== undefined && typeof edit.isEliminated !== 'boolean') ||
         (edit.inBunker && edit.isEliminated)) {
       throw new GameError('Проверьте имя и состояние игрока');
     }
-    player.name = edit.name.trim();
+    if (edit.name !== player.name) {
+      const name = edit.name.trim();
+      if (!name || name.length > MAX_NAME_LENGTH) {
+        throw new GameError(`Имя игрока должно содержать от 1 до ${MAX_NAME_LENGTH} символов`);
+      }
+      player.name = name;
+    }
     player.isEliminated = edit.isEliminated;
     player.inBunker = edit.inBunker;
-    if (edit.statuses) player.statuses = player.statuses?.filter(status => edit.statuses!.includes(status));
+    if (edit.statuses) {
+      for (const status of player.statuses ?? []) {
+        if (!edit.statuses.includes(status)) removeStatus(current, player, status);
+      }
+    }
     player.cards.forEach((card, position) => {
       const change = edit.cards[position];
       if (change.id !== card.id || change.perk_used !== card.perk_used ||
@@ -33,11 +43,12 @@ export function editBoard(current: GameSession, incoming: unknown) {
   });
 }
 
-export function checkCapacity(session: GameSession) {
+export function checkCapacity(session: GameSession, previousOccupancy = 0) {
   const seats = Math.floor(session.players.length / 2);
   const occupants = session.players.filter(p => p.inBunker);
   if (occupants.some(p => p.isEliminated)) throw new GameError('Выбывший игрок не может занимать место в бункере');
-  if (occupants.length > seats) {
+  // На старом переполненном столе ведущий освобождает по одному месту за правку.
+  if (occupants.length > seats && occupants.length >= previousOccupancy) {
     throw new GameError(`В бункере всего ${seats} мест. Сначала освободите место.`);
   }
 }

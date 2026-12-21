@@ -4,13 +4,47 @@ import {
   undoPerk,
   GameError,
   generateGameSession,
+  hasActiveStatus,
   redactSession,
+  removeStatus,
   applyTimerAction,
   type PerkPayload,
 } from "../game/engine";
 import type { Deck } from "../game/deck";
+import { christmasVotes } from "../game/votePerks";
 import { isThemeId } from "../themes";
+import type { GameSession } from "../types";
 import type { RoomState, RoomView } from "./types";
+
+function christmasVoteEffects(session: GameSession, round: number) {
+  const effects: RoomState["effects"] = [];
+  for (const card of session.players.flatMap(p => p.cards)) {
+    if (!card.perk_used || !card.applied) continue;
+    const kind = christmasVotes.get(card.title);
+    if (kind && hasActiveStatus(session, card)) {
+      effects.push({ perkId: card.id, playerId: card.applied.playerId, kind, round });
+    }
+  }
+  return effects;
+}
+
+export function roomFromSession(session: GameSession): RoomState {
+  const deckId = session.deckId ?? "it";
+  return {
+    phase: "reveal",
+    deckId,
+    theme: deckId,
+    perks: session.perksPerPlayer,
+    capacity: Math.max(1, Math.floor(session.players.length / 2)),
+    round: 1,
+    seats: session.players.map(({ id, name }) => ({ id, name, ready: true })),
+    session,
+    revealed: [],
+    ballots: [],
+    requests: [],
+    effects: deckId === "christmas" ? christmasVoteEffects(session, 1) : [],
+  };
+}
 
 function requireRule(condition: unknown, message: string): asserts condition {
   if (!condition) throw new GameError(message);
@@ -38,7 +72,7 @@ export function closeBallot(state: RoomState) {
         if (!expired.has(card.id) || !card.applied) continue;
         const { playerId, status } = card.applied;
         const target = state.session!.players.find(p => p.id === playerId);
-        if (target) target.statuses = target.statuses?.filter(s => s !== status);
+        if (target) removeStatus(state.session!, target, status);
       }
     }
     state.effects = state.effects.filter(e => !expired.has(e.perkId));
@@ -52,7 +86,11 @@ function startBallot(
   candidates?: string[],
 ) {
   const active = state.session!.players.filter((p) => !p.isEliminated);
-  const effects = state.effects.filter((e) => e.round === state.round);
+  // Новогодние перки действуют до ближайшего подсчёта, в том числе при ничьей.
+  // Пересчёт по активным статусам также восстанавливает старые импорты без effects.
+  const effects = state.deckId === "christmas"
+    ? christmasVoteEffects(state.session!, state.round)
+    : state.effects.filter((e) => e.round === state.round);
   const protectedIds = effects
     .filter((e) => e.kind === "immune")
     .map((e) => e.playerId);
@@ -76,6 +114,7 @@ function startBallot(
     choices.length > 0 && voters.length > 0,
     "Нет кандидатов или голосующих",
   );
+  if (state.deckId === "christmas") state.effects = effects;
   state.ballots.push({
     id: randomUUID(),
     candidates: choices,
@@ -350,7 +389,7 @@ export function command(
         !state.effects.some(e => applied.some(c => c.id === e.perkId)),
         "Этот статус участвует в голосовании. Чтобы снять его, отмените перк.",
       );
-      target.statuses = target.statuses!.filter(s => s !== status);
+      removeStatus(state.session!, target, status);
       break;
     }
     case "UNDO_PERK":
@@ -417,10 +456,8 @@ export function command(
         "Найти баг у конкурента": "noVote",
         "Купить лидов (Трафик)": "extraVotes",
         "Золотой парашют": "parachute",
-        "Верхушка ёлки": "immune",
-        "Парные варежки": "doubleVote",
       };
-      const kind = effects[perk.title];
+      const kind = state.deckId === "christmas" ? christmasVotes.get(perk.title) : effects[perk.title];
       if (kind && payload.targetPlayerId)
         state.effects.push({
           perkId: perk.id,

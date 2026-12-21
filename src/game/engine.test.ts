@@ -9,11 +9,13 @@ import {
   addPlayer,
   applyPerk,
   applyTimerAction,
+  canSelectForUndo,
   drawUniqueCard,
   GameError,
   generateGameSession,
   getUsedCardTitles,
   redactSession,
+  removePlayer,
   undoPerk,
 } from './engine';
 
@@ -186,7 +188,7 @@ describe('перки', () => {
 
   it('reveal_card вскрывает выбранную карту', () => {
     const session = game();
-    const perk = givePerk(session, 0, 'reveal_card');
+    const perk = givePerk(session, 0, 'reveal_card', { title: 'Инспекция кода (Аудит)' });
     const target = card(session, 1, 'Факт');
     expect(() => applyPerk(session, deck, { perkId: perk.id, targetPlayerId: session.players[1].id }, NOW)).toThrow(/карта/);
     applyPerk(session, deck, { perkId: perk.id, targetPlayerId: session.players[1].id, cardId: target.id }, NOW);
@@ -214,6 +216,34 @@ describe('перки', () => {
     applyPerk(session, deck, { perkId: undo.id, usedPerkId: played.id }, NOW);
     expect(played.perk_used).toBe(false);
     expect(session.players[2].statuses).not.toContain('🔥 Пирокинез');
+  });
+
+  it('свой перк отменить через Ctrl + Z нельзя, прямой отзыв ведущим работает', () => {
+    const session = game(3, 2);
+    const played = givePerk(session, 0, 'reroll_threat');
+    const cancel = session.players[0].cards.find(c => c.label === 'Перк 2')!;
+    Object.assign(cancel, { action: 'undo_perk', title: 'Ctrl + Z (Отмена)' });
+    applyPerk(session, deck, { perkId: played.id }, NOW);
+    const before = structuredClone(session);
+    expect(() => applyPerk(session, deck, { perkId: cancel.id, usedPerkId: played.id }, NOW)).toThrow('другого игрока');
+    expect(session).toEqual(before);
+    undoPerk(session, played.id);
+    expect(played.perk_used).toBe(false);
+    expect(cancel.perk_used).toBe(false);
+  });
+
+  it.each(['снят статус', 'удалён игрок'])('Ctrl + Z сохраняется, если в партии %s', reason => {
+    const session = game();
+    const played = givePerk(session, 1, 'add_status', { status: 'Защита' });
+    const undo = givePerk(session, 0, 'undo_perk');
+    const target = session.players[2];
+    applyPerk(session, deck, { perkId: played.id, targetPlayerId: target.id }, NOW);
+    if (reason === 'удалён игрок') removePlayer(session, target.id);
+    else target.statuses = []; // В старых сохранениях у перка могла остаться ссылка на снятый статус.
+    const before = structuredClone(session);
+    expect(canSelectForUndo(session, played)).toBe(false);
+    expect(() => applyPerk(session, deck, { perkId: undo.id, usedPerkId: played.id }, NOW)).toThrow('Статус');
+    expect(session).toEqual(before);
   });
 
   it('Ctrl + Z возвращает исходную скрытую угрозу и перк, не затрагивая другие ходы', () => {

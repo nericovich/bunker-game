@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Card, GameSession, Player } from '../types';
 import { getPerkConfig, PerkConfig } from '../utils/perkRules';
-import { MAX_STATUS_LENGTH } from '../game/engine';
+import { canSelectForUndo, MAX_STATUS_LENGTH } from '../game/engine';
 import { X, Sparkles, Check, ArrowRightLeft, UserX } from 'lucide-react';
 
 interface PerkActionModalProps {
@@ -58,15 +58,9 @@ export function PerkActionModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // List of all used perks across all players for undo/cancel perks (Ctrl+Z)
-  const usedPerks: Array<{ perk: Card; owner: Player }> = [];
-  session.players.forEach((p) => {
-    p.cards.forEach((c) => {
-      if (c.label.startsWith('Перк') && c.perk_used && c.action !== 'undo_perk' && c.id !== perkCard.id) {
-        usedPerks.push({ perk: c, owner: p });
-      }
-    });
-  });
+  const usedPerks = config.requiresUsedPerk ? session.players
+    .filter(p => p.id !== ownerPlayer?.id)
+    .flatMap(owner => owner.cards.filter(c => canSelectForUndo(session, c)).map(perk => ({ perk, owner }))) : [];
 
   // Eliminated players
   const eliminatedPlayers = session.players.filter((p) => p.isEliminated);
@@ -74,8 +68,10 @@ export function PerkActionModal({
   // Target player object
   const targetPlayer = session.players.find((p) => p.id === targetPlayerId);
 
-  // Closed cards of target player (for debug logs / audit / merge)
-  const closedCardsOfTarget = targetPlayer?.cards.filter((c) => !c.revealed) || [];
+  const privatePeek = config.actionType === 'peek_card';
+  const needsClosedCard = privatePeek || config.actionType === 'reveal_card';
+  const cardPrompt = privatePeek ? 'Карта для тайного просмотра' : 'Закрытая карта для вскрытия';
+  const closedCardsOfTarget = targetPlayer?.cards.filter((c) => !c.revealed && c.id !== perkCard.id) || [];
 
   const canApply =
     (!config.requiresTarget || !!targetPlayer) &&
@@ -84,7 +80,7 @@ export function PerkActionModal({
     (!config.requiresSecondTarget || (
       targetPlayerId !== secondPlayerId && session.players.some(p => p.id === secondPlayerId)
     )) &&
-    (config.actionType !== 'reveal_card' || closedCardsOfTarget.some(c => c.id === selectedCardToReveal)) &&
+    (!needsClosedCard || closedCardsOfTarget.some(c => c.id === selectedCardToReveal)) &&
     (config.actionType !== 'add_status' || !!statusText.trim());
 
   const handleExecute = async () => {
@@ -101,9 +97,7 @@ export function PerkActionModal({
           ? targetPlayerId
           : ownerPlayer?.id,
         secondPlayerId: config.requiresSecondTarget ? secondPlayerId : undefined,
-        category: config.actionType === 'reveal_card'
-          ? undefined
-          : config.requiresCategory ? selectedCategory : config.category,
+        category: config.requiresCategory ? selectedCategory : config.category,
         statusText: config.actionType === 'add_status' ? statusText : undefined,
         cardId: selectedCardToReveal || undefined,
         usedPerkId: config.requiresUsedPerk ? selectedUsedPerkId : undefined,
@@ -253,7 +247,7 @@ export function PerkActionModal({
           )}
 
           {/* 4. Requires Category Selection */}
-          {config.requiresCategory && config.actionType !== 'reveal_card' && (
+          {config.requiresCategory && (
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                 Категория карты:
@@ -274,13 +268,13 @@ export function PerkActionModal({
           )}
 
           {/* 5. Reveal specific card selector (Мерж без апрува / Дебаг логи) */}
-          {config.actionType === 'reveal_card' && closedCardsOfTarget.length > 0 && (
+          {needsClosedCard && closedCardsOfTarget.length > 0 && (
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                Закрытая карта для вскрытия:
+                {cardPrompt}
               </label>
               <select
-                aria-label="Закрытая карта для вскрытия"
+                aria-label={cardPrompt}
                 value={selectedCardToReveal}
                 onChange={(e) => setSelectedCardToReveal(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white focus:outline-none focus:border-pink-500 cursor-pointer"
@@ -295,7 +289,7 @@ export function PerkActionModal({
             </div>
           )}
 
-          {config.actionType === 'reveal_card' && !closedCardsOfTarget.length && (
+          {needsClosedCard && !closedCardsOfTarget.length && (
             <p className="text-amber-200" role="status">Все карты этого игрока открыты. Выберите другого участника.</p>
           )}
 
@@ -307,7 +301,7 @@ export function PerkActionModal({
               </label>
               {usedPerks.length === 0 ? (
                 <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-400 text-xs">
-                  Пока нет сыгранных перков для отмены.
+                  У других игроков нет доступных для отмены перков.
                 </div>
               ) : (
                 <select

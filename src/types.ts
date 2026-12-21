@@ -8,12 +8,15 @@ export interface Card {
   description: string;
   revealed: boolean;
   perk_used?: boolean;
+  canUndo?: boolean; // В публичном представлении сыгранного перка вместо служебных полей.
   // Только у перков: игровое действие из колоды (см. src/game/deck.ts)
   action?: PerkAction;
   actionCategory?: string;
   status?: string;
   // Что перк сделал при применении — нужно, чтобы его можно было отменить
   applied?: { playerId: string; status: string };
+  // Снимок на момент тайного просмотра. Доступен ведущему и владельцу перка.
+  peek?: { playerName: string; label: string; title: string; description: string };
 }
 
 export interface WorldCard {

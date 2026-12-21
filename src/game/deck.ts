@@ -18,6 +18,7 @@ export const PERK_ACTIONS = [
   'swap_cards',
   'revive_player',
   'reveal_card',
+  'peek_card',
   'undo_perk',
   'add_timer',
 ] as const;

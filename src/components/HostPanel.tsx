@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { ThemeId, THEMES } from '../themes';
 import type { PostSession } from '../api';
-import { MAX_NAME_LENGTH } from '../game/engine';
+import { canSelectForUndo, MAX_NAME_LENGTH } from '../game/engine';
 
 interface HostPanelProps {
   session: GameSession | null;
@@ -119,7 +119,7 @@ export function HostPanel({ session, onLogout, onPost, onUpdateTimer, theme }: H
   const handleGenerate = async () => {
     if (isGenerating) return;
     setIsGenerating(true);
-    await onPost('/api/session/generate', { playerCount, perksPerPlayer });
+    await onPost('/api/session/generate', { playerCount, perksPerPlayer, expectedTheme: theme });
     setIsGenerating(false);
   };
 
@@ -344,7 +344,7 @@ export function HostPanel({ session, onLogout, onPost, onUpdateTimer, theme }: H
                     key={t.id}
                     role="radio"
                     aria-checked={isActive}
-                    onClick={() => !isActive && onPost('/api/settings/theme', { theme: t.id })}
+                    onClick={() => !isActive && onPost('/api/settings/theme', { theme: t.id, expectedTheme: theme })}
                     className={`px-3 py-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
                       isActive
                         ? 'bg-rose-950/50 border-rose-500 text-white shadow-md'
@@ -663,7 +663,7 @@ export function HostPanel({ session, onLogout, onPost, onUpdateTimer, theme }: H
                           card={card}
                           role="host"
                           onToggleReveal={(cardId, rev) => onToggleCard(cardId, rev)}
-                          onTogglePerk={(cardId, used) => {
+                          onTogglePerk={card.perk_used && !canSelectForUndo(session, card) ? undefined : (cardId, used) => {
                             if (!used) {
                               handleRevokePerk(cardId);
                             } else {

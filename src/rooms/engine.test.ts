@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { command, closeBallot, projectRoom } from "./engine";
+import { command, closeBallot, projectRoom, roomFromSession } from "./engine";
+import { applyPerk, generateGameSession } from "../game/engine";
+import { restoreLegacyVoteTargets } from "../game/votePerks";
+import type { Card } from "../types";
 import type { RoomState } from "./types";
 import itDeck from "../data/cards.json";
 import halloweenDeck from "../data/cardsHalloween.json";
@@ -30,10 +33,11 @@ function setup(deckId: ThemeId = "it") {
     now = 1000,
   ) => command(state, actor, actor === null, { type, ...body }, deck, now);
   run("START_GAME");
-  function givePerk(title: string, slot = 0) {
-    const card = state.session!.players[0].cards[6 + slot];
+  function givePerk(title: string, slot = 0, owner = 0): Card {
+    const cards = state.session!.players[owner].cards;
+    const card = cards[6 + slot];
     const source = deck.Перк.find(c => c.title === title)!;
-    return state.session!.players[0].cards[6 + slot] = {
+    return cards[6 + slot] = {
       id: card.id, label: card.label, revealed: false, perk_used: false, ...source,
     };
   }
@@ -120,19 +124,144 @@ describe("комнаты и голосование", () => {
     expect(state.ballots[1].candidates).toContain("b");
     expect(state.ballots[1].weights.b).toBe(1);
   });
-  it("отменяет замену угрозы через Ctrl + Z и скрывает снимки от всех ролей", () => {
+  it.each([true, false])("при переносе учитывает только действующие статусы (активны: %s)", (active) => {
+    const deck = christmasDeck as Deck;
+    const session = generateGameSession(deck, "christmas", 6, 5, () => 0);
+    const cards = session.players.flatMap(p => p.cards);
+    const [protectedPlayer, voter] = session.players;
+    for (const [title, target] of [
+      ["Верхушка ёлки", protectedPlayer],
+      ["Парные варежки", voter],
+    ] as const) {
+      const perk = cards.find(c => c.title === title)!;
+      applyPerk(session, deck, { perkId: perk.id, targetPlayerId: target.id }, 1000);
+      // Старые сохранения оставляли perk.applied после ручного снятия статуса.
+      if (!active) target.statuses = [];
+    }
+    const state = roomFromSession(session);
+    expect(state.effects).toHaveLength(active ? 2 : 0);
+    const run = (type: string) => command(state, null, true, { type }, deck, 2000);
+    run("START_DISCUSSION");
+    run("START_VOTE");
+    expect(state.ballots[0].candidates.includes(protectedPlayer.id)).toBe(!active);
+    expect(state.ballots[0].weights[voter.id]).toBe(active ? 2 : 1);
+    run("CLOSE_VOTE");
+    expect(state.effects).toEqual([]);
+    expect(protectedPlayer.statuses).toEqual([]);
+    expect(voter.statuses).toEqual([]);
+    run("NEXT_ROUND");
+    run("START_DISCUSSION");
+    run("START_VOTE");
+    expect(state.ballots[1].candidates).toContain(protectedPlayer.id);
+    expect(state.ballots[1].weights[voter.id]).toBe(1);
+  });
+  it("восстанавливает пропущенный при старом переносе эффект и не возвращает уже снятый", () => {
+    const { state, run, givePerk } = setup("christmas");
+    const session = state.session!;
+    const deck = christmasDeck as Deck;
+    const star = givePerk("Верхушка ёлки");
+    const mittens = givePerk("Парные варежки", 1);
+    applyPerk(session, deck, { perkId: star.id, targetPlayerId: "b" }, 1000);
+    applyPerk(session, deck, { perkId: mittens.id, targetPlayerId: "c" }, 1000);
+    session.players[2].statuses = [];
+    expect(state.effects).toEqual([]);
+    run("START_DISCUSSION");
+    run("START_VOTE");
+    expect(state.ballots[0].candidates).not.toContain("b");
+    expect(state.ballots[0].weights.c).toBe(1);
+    run("CLOSE_VOTE");
+    expect(session.players[1].statuses).toEqual([]);
+    expect(state.effects).toEqual([]);
+  });
+  it("у старых карт без ссылки на игрока восстанавливает только однозначные статусы", () => {
+    const { state, givePerk } = setup("christmas");
+    const star = givePerk("Верхушка ёлки");
+    const mittens = givePerk("Парные варежки", 1);
+    star.perk_used = mittens.perk_used = true;
+    const session = state.session!;
+    session.players[1].statuses = [star.status!, mittens.status!];
+    session.players[2].statuses = [mittens.status!];
+    restoreLegacyVoteTargets(session);
+    expect(star.applied).toEqual({ playerId: "b", status: star.status });
+    expect(mittens.applied).toBeUndefined();
+    expect(roomFromSession(session).effects).toEqual([
+      { perkId: star.id, playerId: "b", kind: "immune", round: 1 },
+    ]);
+    session.players[2].statuses = [];
+    const duplicate = givePerk("Парные варежки", 0, 2);
+    duplicate.perk_used = true;
+    restoreLegacyVoteTargets(session);
+    expect(mittens.applied).toBeUndefined();
+    expect(duplicate.applied).toBeUndefined();
+  });
+  it.each(["REVOTE", "CANCEL_VOTE", "NEXT_ROUND"])(
+    "применяет одобренные на этапе итогов звезду и варежки к ближайшему голосованию после %s",
+    (next) => {
+      const { state, run, givePerk } = setup("christmas");
+      run("START_DISCUSSION");
+      run("START_VOTE");
+      if (next === "REVOTE") {
+        const ballotId = state.ballots[0].id;
+        run("CAST_VOTE", { ballotId, targetId: "a" }, "b");
+        run("CAST_VOTE", { ballotId, targetId: "b" }, "a");
+      }
+      run("CLOSE_VOTE");
+      const star = givePerk("Верхушка ёлки");
+      const mittens = givePerk("Парные варежки", 1);
+      for (const perk of [star, mittens]) {
+        run("REQUEST_PERK", { payload: { perkId: perk.id, targetPlayerId: "b" } }, "a");
+        run("APPROVE_PERK", { requestId: state.requests[0].id });
+      }
+      run(next);
+      if (next === "NEXT_ROUND") run("START_DISCUSSION");
+      if (next !== "REVOTE") run("START_VOTE");
+      if (next === "CANCEL_VOTE") {
+        // Отмена ещё открытого бюллетеня не расходует эффект.
+        run("CANCEL_VOTE");
+        run("START_VOTE");
+      }
+      const ballot = state.ballots.at(-1)!;
+      expect(ballot.candidates).not.toContain("b");
+      expect(ballot.weights.b).toBe(2);
+      run("CAST_VOTE", { ballotId: ballot.id, targetId: "a" }, "b");
+      run("CLOSE_VOTE");
+      expect(ballot.tally!.a).toBe(2);
+      expect(state.session!.players[1].statuses).toEqual([]);
+      expect(state.effects).toEqual([]);
+      expect(star.applied).toBeUndefined();
+      expect(mittens.applied).toBeUndefined();
+      run("CANCEL_VOTE");
+      run("START_VOTE");
+      expect(state.ballots.at(-1)!.candidates).toContain("b");
+      expect(state.ballots.at(-1)!.weights.b).toBe(1);
+    },
+  );
+  it("не отменяет через Ctrl + Z эффект уже снятого в комнате статуса", () => {
+    const { state, run, givePerk } = setup();
+    const perk = givePerk("Agile-планирование");
+    const cancel = givePerk("Ctrl + Z (Отмена)", 0, 1);
+    run("REQUEST_PERK", { payload: { perkId: perk.id, targetPlayerId: "c" } }, "a");
+    run("APPROVE_PERK", { requestId: state.requests[0].id });
+    run("CLEAR_STATUS", { playerId: "c", status: perk.status });
+    expect(perk.applied).toBeUndefined();
+    const payload = { perkId: cancel.id, usedPerkId: perk.id };
+    expect(() => run("REQUEST_PERK", { payload }, "b")).toThrow("снят");
+    expect(state.requests).toEqual([]);
+    expect(cancel.perk_used).toBe(false);
+  });
+  it("отменяет замену угрозы через Ctrl + Z другого игрока и скрывает снимки от всех ролей", () => {
     const { state, run, givePerk } = setup();
     const threat = state.session!.world.find(c => c.id === "world_threat")!;
     const before = structuredClone(threat);
     const risk = givePerk(itDeck.Перк.find(c => c.action === "reroll_threat")!.title);
-    const cancel = givePerk(itDeck.Перк.find(c => c.action === "undo_perk")!.title, 1);
+    const cancel = givePerk("Ctrl + Z (Отмена)", 0, 1);
     run("REQUEST_PERK", { payload: { perkId: risk.id } }, "a");
     run("APPROVE_PERK", { requestId: state.requests[0].id });
     expect(threat.title).not.toBe(before.title);
     const meta = { id: "room", code: "CODE", revision: 1, state };
     const own = projectRoom(state, meta, "a", false);
     expect(own.session).not.toHaveProperty("perkHistory");
-    run("REQUEST_PERK", { payload: { perkId: cancel.id, usedPerkId: risk.id } }, "a");
+    run("REQUEST_PERK", { payload: { perkId: cancel.id, usedPerkId: risk.id } }, "b");
     run("APPROVE_PERK", { requestId: state.requests[0].id });
     expect(state.session!.world.find(c => c.id === "world_threat")).toEqual(before);
     expect(risk.perk_used).toBe(false);

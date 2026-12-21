@@ -53,7 +53,7 @@ for (const [deckId, deck] of Object.entries(decks) as Array<[ThemeId, Deck]>) {
         if (config.requiresEliminatedTarget) payload.targetPlayerId = session.players[1].id;
         if (config.requiresUsedPerk) payload.usedPerkId = played.id;
         const closed = session.players[2].cards.find((c) => !c.revealed && !c.label.startsWith(PERK_CATEGORY))!;
-        if (config.actionType === 'reveal_card') payload.cardId = closed.id;
+        if (config.actionType === 'reveal_card' || config.actionType === 'peek_card') payload.cardId = closed.id;
 
         const before = snapshot(session);
         if (deckId === 'halloween') {
@@ -94,6 +94,13 @@ for (const [deckId, deck] of Object.entries(decks) as Array<[ThemeId, Deck]>) {
             break;
           case 'revive_player':
             expect(session.players[1].isEliminated).toBe(false);
+            break;
+          case 'peek_card':
+            expect(session.players[2]).toEqual(before.players[2]);
+            expect(perk.peek).toEqual({
+              playerName: session.players[2].name, label: closed.label, title: closed.title, description: closed.description,
+            });
+            expect(log).not.toContain(closed.title);
             break;
           case 'reveal_card':
             expect(session.players[2].cards.find((c) => c.id === closed.id)!.revealed).toBe(true);
