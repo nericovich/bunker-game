@@ -5,8 +5,21 @@ import { PHASE_NAMES, type RoomView } from "./types";
 import type { Card } from "../types";
 import { DEFAULT_THEME, isThemeId, THEMES, type ThemeId } from "../themes";
 import { PerkActionModal } from "../components/PerkActionModal";
+import { AppearanceToggle } from "../components/AppearanceToggle";
 import { canSelectForUndo } from "../game/engine";
 import "./rooms.css";
+
+function formatClock(seconds: number) {
+  const safe = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function jumpToSection(id: string) {
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
+}
+
 
 export default function RoomsApp() {
   const params = new URLSearchParams(location.search);
@@ -55,6 +68,7 @@ export default function RoomsApp() {
     setRooms([]);
   };
   const receive = (data: RoomView) => {
+    if (publicOnly && (data.host || data.me)) return;
     if (data.host && (!hostToken || getGmToken() !== hostToken)) return;
     setView((old) =>
       old && old.id === data.id && old.revision > data.revision ? old : data,
@@ -179,7 +193,7 @@ export default function RoomsApp() {
       throw e;
     }
   }
-  const me = view?.session?.players.find((p) => p.id === view.me);
+  const me = !publicOnly ? view?.session?.players.find((p) => p.id === view.me) : undefined;
   const seat = view?.seats.find((p) => p.id === view.me);
   const ballot = view?.ballots.at(-1);
   const playerName = (id: string) =>
@@ -188,6 +202,16 @@ export default function RoomsApp() {
     ? Math.max(0, Math.ceil((ballot.endsAt - now - offset) / 1000))
     : 0;
   const hasVoted = ballot && Object.hasOwn(ballot, "myVote");
+  const discussionTime = view?.session?.timer?.isRunning && view.session.timer.endsAt
+    ? Math.max(0, Math.ceil((view.session.timer.endsAt - now - offset) / 1000))
+    : view?.session?.timer?.remainingSeconds ?? 0;
+  const countdown = view?.phase === "discussion" ? discussionTime : view?.phase === "voting" && ballot ? timeLeft : null;
+  const activeCount = view?.session?.players.filter((p) => !p.isEliminated).length ?? view?.seats.length ?? 0;
+  const eliminatedCount = view?.session?.players.filter((p) => p.isEliminated).length ?? 0;
+  const participantNav = Boolean(me && view?.session && !view.host && !publicOnly);
+  const publicSituation = view?.session?.world.find((c) => c.revealed && c.title && c.id === "world_apocalypse");
+  const playerStatus = (p: { isEliminated?: boolean; inBunker?: boolean }) =>
+    view?.phase === "finished" && p.inBunker ? "В бункере" : p.isEliminated ? "Выбыл" : "В игре";
   const btn = (text: string, fn: () => Promise<void>, disabled = false) => (
     <button disabled={busy || disabled} onClick={() => void act(fn)}>
       {text}
@@ -195,12 +219,17 @@ export default function RoomsApp() {
   );
 
   return (
-    <main className="rooms-app">
+    <main className={`rooms-app ${publicOnly ? "rooms-projector" : view?.host ? "rooms-host" : participantNav ? "rooms-participant" : ""}`}>
       <header className="room-header">
         <a href="/play" className="room-brand">
-          БУНКЕР <span>{THEMES[theme].icon} {THEMES[theme].brandAccent} · Онлайн-комнаты</span>
+          <span className="room-brand-mark" aria-hidden="true">▦</span>
+          <span className="room-brand-name">
+            <strong>БУНКЕР</strong>
+            <small>{view ? `Комната ${view.code}` : `${THEMES[theme].icon} ${THEMES[theme].brandAccent} · Онлайн-комнаты`}</small>
+          </span>
         </a>
-        <nav>
+        <nav aria-label="Режимы игры и оформление">
+          <AppearanceToggle />
           <a href="/">Табло и ручное управление</a>
           {hostToken &&
             btn("Выйти из ведущего", async () => {
@@ -429,22 +458,43 @@ export default function RoomsApp() {
       )}
       {view && (
         <>
-          <section className="room-panel room-summary">
-            <div>
-              <span className="room-eyebrow">
+          <section className="room-panel room-summary" aria-label="Состояние партии">
+            <div className="room-summary-main">
+              <div className="room-summary-kicker">
+                <span className="room-eyebrow">
+                  {view.round ? `Раунд ${String(view.round).padStart(2, "0")} · ` : ""}
+                  {PHASE_NAMES[view.phase]}
+                </span>
+                <span className={`room-connection ${connected ? "is-connected" : ""}`}>
+                  <span aria-hidden="true" className="room-status-dot" />
+                  {connected ? "В сети" : "Восстанавливаем связь…"}
+                </span>
+              </div>
+              <h1>{publicOnly && !["lobby", "finished"].includes(view.phase) ? "Кому достанется место?" : PHASE_NAMES[view.phase]}</h1>
+              <p className="room-summary-meta">
                 {THEMES[view.deckId].icon} {THEMES[view.deckId].name} · Комната {view.code}
-              </span>
-              <h1>{PHASE_NAMES[view.phase]}</h1>
-              <p>
-                {view.round ? `Раунд ${view.round} · ` : ""}
-                {view.seats.length} игроков · {view.capacity} мест в бункере
               </p>
-              <small>
-                {connected ? "Подключено к столу" : "Восстанавливаем связь…"}
-              </small>
+              <div className="room-summary-metrics">
+                <span><strong>{activeCount}</strong> {view.phase === "lobby" ? "за столом" : view.phase === "finished" ? "остались" : "в игре"}</span>
+                {view.session && <span><strong>{eliminatedCount}</strong> выбыли</span>}
+                <span><strong>{view.capacity}</strong> мест в бункере</span>
+              </div>
             </div>
-            {view.host && <img src={qr} alt="QR-код входа в комнату" />}
+            {countdown !== null && (
+              <div className="room-clock" aria-label={view.phase === "voting" ? "До конца голосования" : "До конца обсуждения"}>
+                <span className="room-eyebrow">{view.phase === "voting" ? "Голосование" : "Обсуждение"}</span>
+                <strong>{formatClock(countdown)}</strong>
+              </div>
+            )}
+            {view.host && qr && <img src={qr} alt="QR-код входа в комнату" />}
           </section>
+          {participantNav && publicSituation && (
+            <section className="room-panel room-situation">
+              <span className="room-eyebrow">Ситуация</span>
+              <h2>{publicSituation.title}</h2>
+              <p>В бункере всего {view.capacity} мест</p>
+            </section>
+          )}
           {view.host && (
             <section className="room-panel">
               <h2>Управление столом</h2>
@@ -515,7 +565,7 @@ export default function RoomsApp() {
                       view.capacity,
                   )}
                 <label>
-                  Оформление
+                  Оформление партии
                   <select
                     value={view.theme}
                     onChange={(e) =>
@@ -604,7 +654,7 @@ export default function RoomsApp() {
             </p>
           )}
           {ballot && ["voting", "results"].includes(view.phase) && (
-            <section className="room-panel room-ballot">
+            <section className="room-panel room-ballot" id="room-ballot" tabIndex={-1}>
               <h2>
                 {view.phase === "voting"
                   ? `Голосование · ${timeLeft} сек.`
@@ -681,20 +731,15 @@ export default function RoomsApp() {
           {view.session && (
             <>
               {view.phase === "discussion" && (
-                <section className="room-panel">
-                  <h2>Обсуждение</h2>
-                  <p>
-                    {view.session.timer?.isRunning && view.session.timer.endsAt
-                      ? Math.max(0, Math.ceil((view.session.timer.endsAt - now - offset) / 1000))
-                      : view.session.timer?.remainingSeconds ?? 0}{" "}
-                    сек.
-                  </p>
-                  <p>По окончании времени ведущий запускает голосование.</p>
-                </section>
+                <p className="room-discussion-note">По окончании времени ведущий запускает голосование.</p>
               )}
               {me && (
-                <section className="room-panel">
-                  <h2>Мои карты · {me.name}</h2>
+                <section className="room-panel room-dossier" id="room-my-cards" tabIndex={-1}>
+                  <span className="room-eyebrow">Личное досье</span>
+                  <div className="room-section-heading">
+                    <h2>{me.name}</h2>
+                    <span className={`room-player-status ${me.isEliminated ? "is-out" : ""}`}>{playerStatus(me)}</span>
+                  </div>
                   <p>
                     {me.isEliminated
                       ? "Вы выбыли. Наблюдайте за продолжением партии."
@@ -702,14 +747,16 @@ export default function RoomsApp() {
                         ? "Выберите одну карту для раскрытия в этом раунде."
                         : "Ваши закрытые карты видны только вам и ведущему."}
                   </p>
-                  <div className="room-cards">
+                  <div className="room-cards room-personal-cards">
                     {me.cards.map((c) => (
-                      <article key={c.id} className="room-card">
-                        <span className="room-eyebrow">
-                          {c.label} · {c.revealed ? "Открыта" : "Только вам"}
-                        </span>
+                      <article key={c.id} className={`room-card room-private-card ${c.label.startsWith("Перк") ? "room-private-perk" : ""}`}>
+                        <span className="room-eyebrow">{c.label}</span>
                         <h3>{c.title}</h3>
                         <p>{c.description}</p>
+                        <span className={`room-card-visibility ${c.revealed ? "is-revealed" : ""}`}>
+                          <span className="room-status-dot" aria-hidden="true" />
+                          {c.revealed ? "Открыта всем" : "Не раскрыта"}
+                        </span>
                         {c.peek && (
                           <div className="room-note">
                             <strong>Тайный просмотр · {c.peek.playerName} · {c.peek.label}</strong>
@@ -790,37 +837,48 @@ export default function RoomsApp() {
                   ))}
                 </section>
               )}
-              <section className="room-panel">
+              <section className="room-panel room-world" id="room-world" tabIndex={-1}>
                 <h2>Мир за дверью</h2>
-                <div className="room-cards">
+                <div className="room-cards room-world-cards">
                   {view.session.world.map((c) => (
                     <article className="room-card" key={c.id}>
                       <span className="room-eyebrow">{c.label}</span>
-                      <h3>{c.title}</h3>
-                      <p>{c.description}</p>
+                      <h3>{(view.host || c.revealed) && c.title ? c.title : "Закрытая карта"}</h3>
+                      {(view.host || c.revealed) && c.title && <p>{c.description}</p>}
                     </article>
                   ))}
                 </div>
               </section>
-              <section>
-                <h2>
-                  {view.phase === "finished" ? "Итоговый состав" : "Общий стол"}
-                </h2>
-                <div className="room-columns">
+              <section id="room-board" className="room-board" tabIndex={-1}>
+                <div className="room-section-heading">
+                  <h2>{view.phase === "finished" ? "Итоговый состав" : "Общий стол"}</h2>
+                  <span className="room-eyebrow">{view.session.players.length} участников</span>
+                </div>
+                <div className="room-columns room-board-grid">
                   {view.session.players.map((p) => (
                     <article
                       className={`room-panel ${p.isEliminated ? "room-eliminated" : ""}`}
                       key={p.id}
                     >
-                      <h2>
-                        {p.name}{" "}
-                        {p.inBunker
-                          ? "· В бункере"
-                          : p.isEliminated
-                            ? "· Выбыл"
-                            : ""}
-                      </h2>
-                      {p.cards.map((c) => (
+                      <div className="room-section-heading">
+                        <h2>{p.name}</h2>
+                        <span className={`room-player-status ${p.isEliminated ? "is-out" : view.phase === "finished" && p.inBunker ? "is-survivor" : ""}`}>{playerStatus(p)}</span>
+                      </div>
+                      {!view.host && (
+                        <div className="room-public-reveals">
+                          <div className="room-reveal-progress">
+                            <span>Открыто</span>
+                            <strong>{p.cards.filter((c) => c.revealed).length}/{p.cards.length}</strong>
+                          </div>
+                          <div className="room-public-cards">
+                            {p.cards.filter((c) => c.revealed && c.title).map((c) => (
+                              <div key={c.id}><span>{c.label}</span><strong>{c.title}</strong></div>
+                            ))}
+                            {!p.cards.some((c) => c.revealed && c.title) && <small>Пока нет раскрытых карт</small>}
+                          </div>
+                        </div>
+                      )}
+                      {view.host ? p.cards.map((c) => (
                         <div key={c.id} className="room-table-card">
                           <strong>{c.label}</strong>
                           <span>{c.title || "Закрытая карта"}</span>
@@ -842,7 +900,18 @@ export default function RoomsApp() {
                               send("UNDO_PERK", { perkId: c.id }),
                             )}
                         </div>
-                      ))}
+                      )) : (
+                        <details className="room-card-details">
+                          <summary>Характеристики и описания</summary>
+                          {p.cards.map((c) => (
+                            <div key={c.id} className="room-table-card">
+                              <strong>{c.label}</strong>
+                              <span>{c.revealed && c.title ? c.title : "Закрытая карта"}</span>
+                              {c.revealed && c.title && <p>{c.description}</p>}
+                            </div>
+                          ))}
+                        </details>
+                      )}
                       {p.statuses?.map((s) => (
                         <div key={s} className="room-note room-seat">
                           {s}
@@ -908,6 +977,16 @@ export default function RoomsApp() {
                 </>
               )}
             </section>
+          )}
+          {participantNav && (
+            <nav className="room-page-nav" aria-label="Разделы партии">
+              <button type="button" onClick={() => jumpToSection("room-my-cards")}>Досье</button>
+              <button type="button" onClick={() => jumpToSection("room-board")}>Игроки</button>
+              <button type="button" onClick={() => jumpToSection("room-world")}>Мир</button>
+              {ballot && ["voting", "results"].includes(view.phase) && (
+                <button type="button" onClick={() => jumpToSection("room-ballot")}>Голосование</button>
+              )}
+            </nav>
           )}
           {perk && me && (
             <PerkActionModal
