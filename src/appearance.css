@@ -1,0 +1,352 @@
+/* Bunker 3.0. Appearance is local UI state; data-theme remains the game/deck.
+ * Extra selector specificity deliberately wins over seasonal surface overrides.
+ */
+html:root[data-appearance="dark"] {
+  color-scheme: dark;
+  --bunker-bg: #111217;
+  --bunker-surface: #1B1D24;
+  --bunker-surface-alt: #242730;
+  --bunker-sidebar: #16171D;
+  --bunker-border: #383C48;
+  --bunker-border-strong: #697180;
+  --bunker-text: #F2F4F7;
+  --bunker-muted: #A8AFBD;
+  --bunker-dim: #A0A7B5;
+  --bunker-accent: #FF8275;
+  --bunker-accent-ink: #111217;
+  --bunker-accent-hover: #FF9B90;
+  --bunker-selected: #352529;
+  --bunker-selected-border: #8D5059;
+  --bunker-danger: #F0A2B0;
+  --bunker-danger-bg: #35242B;
+  --bunker-success: #91D8B3;
+  --bunker-success-bg: #263B32;
+  --bunker-warning: #F4BE67;
+  --bunker-warning-bg: #3B2E20;
+  --bunker-link: #FF998D;
+  --bunker-focus: #FF998D;
+  --color-slate-50: #F7F9FC;
+  --color-slate-100: #F2F4F7;
+  --color-slate-200: #E1E5EC;
+  --color-slate-300: #C7CDD9;
+  --color-slate-400: #A8AFBD;
+  --color-slate-500: #A0A7B5;
+  --color-slate-600: #A0A7B5;
+  --color-slate-700: #383C48;
+  --color-slate-800: #242730;
+  --color-slate-850: #242730;
+  --color-slate-900: #1B1D24;
+  --color-slate-950: #111217;
+  --color-rose-50: #FFF1EE;
+  --color-rose-100: #FFDDD7;
+  --color-rose-200: #F0A2B0;
+  --color-rose-300: #F0A2B0;
+  --color-rose-400: #FF8275;
+  --color-rose-500: #FF9B90;
+  --color-rose-600: #FF8275;
+  --color-rose-700: #F27468;
+  --color-rose-800: #6A4754;
+  --color-rose-900: #4E353D;
+  --color-rose-950: #35242B;
+  --color-emerald-200: #B1E4C9;
+  --color-emerald-300: #91D8B3;
+  --color-emerald-400: #91D8B3;
+  --color-emerald-500: #287D48;
+  --color-emerald-600: #26713F;
+  --color-emerald-700: #49715C;
+  --color-emerald-800: #3D6652;
+  --color-emerald-900: #2B443A;
+  --color-emerald-950: #263B32;
+  --color-amber-200: #F7D69F;
+  --color-amber-300: #F4BE67;
+  --color-amber-400: #F4BE67;
+  --color-amber-500: #A8611C;
+  --color-amber-600: #9D540F;
+  --color-amber-800: #72553A;
+  --color-amber-900: #4A3929;
+  --color-amber-950: #3B2E20;
+  --color-red-900: #6A4754;
+  --color-pink-200: #FFD3EA;
+  --color-pink-300: #F8B5DC;
+  --color-pink-400: #F1A2D2;
+  --color-pink-500: #A62F75;
+  --color-pink-600: #952362;
+  --color-pink-700: #7D4A67;
+  --color-pink-900: #502E43;
+  --color-pink-950: #3C2835;
+  --color-blue-400: #B5D6FF;
+  --color-sky-200: #BDDFFF;
+}
+html:root[data-appearance="light"] {
+  color-scheme: light;
+  --bunker-bg: #F2F0EB;
+  --bunker-surface: #FFFFFF;
+  --bunker-surface-alt: #F2EFEA;
+  --bunker-sidebar: #E8E5DF;
+  --bunker-border: #D5D0C9;
+  --bunker-border-strong: #8B837A;
+  --bunker-text: #20252A;
+  --bunker-muted: #4A565E;
+  --bunker-dim: #53595F;
+  --bunker-accent: #A94B20;
+  --bunker-accent-ink: #FFFFFF;
+  --bunker-accent-hover: #913D17;
+  --bunker-selected: #F9EADF;
+  --bunker-selected-border: #B97C54;
+  --bunker-danger: #B83D32;
+  --bunker-danger-bg: #FBE5E1;
+  --bunker-success: #26713F;
+  --bunker-success-bg: #DEEFE4;
+  --bunker-warning: #8F481A;
+  --bunker-warning-bg: #F7E5D2;
+  --bunker-link: #A94B20;
+  --bunker-focus: #A94B20;
+  --color-slate-50: #171B20;
+  --color-slate-100: #20252A;
+  --color-slate-200: #303840;
+  --color-slate-300: #414D54;
+  --color-slate-400: #4A565E;
+  --color-slate-500: #53595F;
+  --color-slate-600: #53595F;
+  --color-slate-700: #D5D0C9;
+  --color-slate-800: #F2EFEA;
+  --color-slate-850: #E8E5DF;
+  --color-slate-900: #FFFFFF;
+  --color-slate-950: #F2F0EB;
+  --color-rose-50: #4C2718;
+  --color-rose-100: #71321B;
+  --color-rose-200: #9A3229;
+  --color-rose-300: #A5362C;
+  --color-rose-400: #B83D32;
+  --color-rose-500: #913D17;
+  --color-rose-600: #A94B20;
+  --color-rose-700: #913D17;
+  --color-rose-800: #D9B1A8;
+  --color-rose-900: #E8C4B8;
+  --color-rose-950: #FBE5E1;
+  --color-emerald-200: #1D5A36;
+  --color-emerald-300: #26713F;
+  --color-emerald-400: #26713F;
+  --color-emerald-500: #247344;
+  --color-emerald-600: #1D6036;
+  --color-emerald-700: #93BFA1;
+  --color-emerald-800: #9BC7A5;
+  --color-emerald-900: #CDE7D5;
+  --color-emerald-950: #DEEFE4;
+  --color-amber-200: #82400E;
+  --color-amber-300: #8F481A;
+  --color-amber-400: #97501C;
+  --color-amber-500: #9B470F;
+  --color-amber-600: #88400F;
+  --color-amber-800: #D8A57B;
+  --color-amber-900: #F2DCC7;
+  --color-amber-950: #F7E5D2;
+  --color-red-900: #D9B1A8;
+  --color-pink-200: #651C4A;
+  --color-pink-300: #752556;
+  --color-pink-400: #8F2B69;
+  --color-pink-500: #922B68;
+  --color-pink-600: #782452;
+  --color-pink-700: #AE7295;
+  --color-pink-900: #DFC0D4;
+  --color-pink-950: #F2E0EC;
+  --color-blue-400: #285786;
+  --color-sky-200: #1C5C88;
+}
+
+/* The IT category labels keep their identity and use sufficiently dark badge
+ * fills for white type; Halloween/Christmas continue to use their own colors. */
+html:root[data-appearance]:not([data-theme="halloween"]):not([data-theme="christmas"]) {
+  --cat-profession: #245AC1;
+  --cat-biology: #087352;
+  --cat-health: #9B4A12;
+  --cat-hobby: #7232BD;
+  --cat-baggage: #475569;
+  --cat-fact: #0B6A84;
+  --cat-perk: #AE2469;
+  --cat-apocalypse: #B82E43;
+  --cat-bunker: #245AC1;
+  --cat-threat: #9B4A12;
+  --world-apocalypse-accent: var(--bunker-danger);
+  --world-apocalypse-label: var(--bunker-danger);
+  --world-bunker-accent: var(--bunker-success);
+  --world-bunker-label: var(--bunker-success);
+  --world-threat-accent: var(--bunker-accent);
+  --world-threat-label: var(--bunker-accent);
+}
+
+/* Season-specific category and perk cues survive the surface palette choice.
+ * Darker light-theme labels maintain readable contrast on pale surfaces. */
+html:root[data-theme="christmas"][data-appearance="light"] {
+  --color-pink-200: #75430A;
+  --color-pink-300: #85500D;
+  --color-pink-400: #92520E;
+  --color-pink-500: #92520E;
+  --color-pink-600: #81440B;
+  --color-pink-700: #BD8E56;
+  --color-pink-900: #EAD0AA;
+  --color-pink-950: #F7E9CD;
+  --world-apocalypse-label: #9F2939;
+  --world-bunker-label: #0C7258;
+  --world-threat-label: #8F481A;
+  --world-apocalypse-accent: #AC3042;
+  --world-bunker-accent: #0C7258;
+  --world-threat-accent: #96510C;
+}
+html:root[data-theme="christmas"][data-appearance="dark"] {
+  --color-pink-200: #FFF1C7;
+  --color-pink-300: #FFDA8B;
+  --color-pink-400: #F4BE67;
+  --color-pink-500: #92520E;
+  --color-pink-600: #81440B;
+  --color-pink-700: #9A682F;
+  --color-pink-900: #4B3617;
+  --color-pink-950: #322612;
+}
+html:root[data-theme="halloween"][data-appearance="light"] {
+  --color-pink-200: #542184;
+  --color-pink-300: #632598;
+  --color-pink-400: #7132A0;
+  --color-pink-500: #7735A9;
+  --color-pink-600: #69299D;
+  --color-pink-700: #AF83CC;
+  --color-pink-900: #DDC8E8;
+  --color-pink-950: #F1E7F7;
+  --world-apocalypse-label: #9A3D14;
+  --world-bunker-label: #6D28D9;
+  --world-threat-label: #436F16;
+  --world-apocalypse-accent: #C2410C;
+  --world-bunker-accent: #6D28D9;
+  --world-threat-accent: #4D7C0F;
+}
+html:root[data-theme="halloween"][data-appearance="dark"] {
+  --color-pink-200: #E9D5FF;
+  --color-pink-300: #D8B4FE;
+  --color-pink-400: #C084FC;
+  --color-pink-500: #8034B6;
+  --color-pink-600: #7228A9;
+  --color-pink-700: #7E22CE;
+  --color-pink-900: #581C87;
+  --color-pink-950: #2E0A4A;
+}
+
+html:root[data-appearance],
+html:root[data-appearance] body {
+  background: var(--bunker-bg);
+  color: var(--bunker-text);
+}
+
+/* Legacy Tailwind markup uses literal white for many neutral headings,
+ * dialogs and form fields. Keep actual white only on dark semantic chips
+ * and strongly filled action buttons; the main action has contrasting ink. */
+html:root[data-appearance] .text-white,
+html:root[data-appearance] [class~="hover:text-white"]:hover {
+  color: var(--bunker-text);
+}
+html:root[data-appearance] .text-white[style*="background-color"],
+html:root[data-appearance] .text-white:is(.bg-emerald-500,.bg-emerald-600,.bg-amber-500,.bg-amber-600,.bg-pink-500,.bg-pink-600) {
+  color: #FFFFFF;
+}
+html:root[data-appearance] .text-white:is(.bg-rose-500,.bg-rose-600,.bg-rose-700) {
+  color: var(--bunker-accent-ink);
+}
+html:root[data-appearance] *::selection {
+  color: var(--bunker-accent-ink);
+  background: var(--bunker-accent);
+}
+html:root[data-appearance] :focus-visible {
+  outline: 2px solid var(--bunker-focus);
+  outline-offset: 3px;
+}
+html:root[data-appearance] input[type="checkbox"],
+html:root[data-appearance] input[type="radio"] {
+  accent-color: var(--bunker-accent);
+}
+html:root[data-appearance] [class~="hover:bg-slate-850"]:hover {
+  background-color: var(--bunker-surface-alt);
+}
+
+/* Clear text and neutral surfaces on the legacy screen in both seasons.
+ * The festive illustration itself retains a deliberately dark local canvas. */
+html:root[data-theme="christmas"][data-appearance] .world-card {
+  background: var(--bunker-surface);
+  border-color: var(--bunker-border);
+  border-left-color: var(--accent);
+}
+html:root[data-theme="christmas"][data-appearance] .world-card h3 {
+  color: var(--bunker-text);
+}
+html:root[data-theme="christmas"][data-appearance] .player-number {
+  background: var(--bunker-selected);
+  border-color: var(--bunker-selected-border);
+  color: var(--bunker-text);
+}
+html:root[data-theme="christmas"][data-appearance="light"] .card-back {
+  background: repeating-linear-gradient(135deg, #F2EFEA 0 7px, #E8E5DF 7px 8px);
+}
+html:root[data-theme="christmas"][data-appearance="dark"] .card-back {
+  background: repeating-linear-gradient(135deg, #1B1D24 0 7px, #242730 7px 8px);
+}
+html:root[data-theme="christmas"][data-appearance] .character-card {
+  background-image: none;
+}
+html:root[data-theme="christmas"][data-appearance] .christmas-caption {
+  color: #D1E3EA;
+}
+html:root[data-theme="christmas"][data-appearance] .christmas-caption .text-amber-200 {
+  color: #FFCE81;
+}
+html:root[data-theme="christmas"][data-appearance] .christmas-caption .text-emerald-300 {
+  color: #76E3BB;
+}
+html:root[data-theme="christmas"][data-appearance="light"] .christmas-sky {
+  background:
+    radial-gradient(ellipse at 15% 0%, #C5E7D870, transparent 50%),
+    radial-gradient(ellipse at 85% 10%, #B6CDE680, transparent 55%);
+}
+html:root[data-theme="christmas"][data-appearance="light"] .christmas-sky i {
+  background: #89ADC7;
+  box-shadow: 0 0 6px #9FC5D68C;
+}
+html:root[data-theme="halloween"][data-appearance="light"] .hw-web {
+  color: rgb(74 42 100 / 0.26);
+}
+html:root[data-theme="halloween"][data-appearance="light"] .hw-fog {
+  opacity: 0.5;
+}
+
+/* Compact local toggle: keyboard operable even in narrow room header. */
+html:root[data-appearance] .bunker-appearance-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--bunker-border-strong);
+  border-radius: 8px;
+  background: var(--bunker-surface-alt);
+  color: var(--bunker-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html:root[data-appearance] .bunker-appearance-toggle:hover {
+  background: var(--bunker-selected);
+  color: var(--bunker-text);
+  border-color: var(--bunker-accent);
+}
+html:root[data-appearance] .bunker-appearance-toggle:focus-visible {
+  outline: 2px solid var(--bunker-focus);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  html:root[data-appearance] .bunker-appearance-toggle {
+    min-height: 44px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
