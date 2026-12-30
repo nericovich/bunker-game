@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./christmas.css";
+@import "./appearance.css";
 
 /*
  * Хэллоуинская тема. Утилиты Tailwind v4 читают цвета из переменных --color-*,
