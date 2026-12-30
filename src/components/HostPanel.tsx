@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Card, GameSession, Player } from '../types';
 import { WorldSection } from './WorldSection';
+import { ChristmasBanner } from './ChristmasDecor';
 import { PlayerCardItem } from './PlayerCardItem';
 import { PerkActionModal } from './PerkActionModal';
 import { RoundTimer } from './RoundTimer';
@@ -226,6 +227,7 @@ export function HostPanel({ session, onLogout, onPost, onUpdateTimer, theme }: H
 
   return (
     <div className="command-host text-[var(--bunker-text)] min-w-0 space-y-4">
+      {theme === 'christmas' && <div className="command-board__season-banner"><ChristmasBanner label="Панель ведущего" /></div>}
       {actionNotice && (
         <div className={panel + ' flex items-start justify-between gap-3 px-4 py-3'}>
           <span role="status" className="flex items-center gap-2 text-sm font-medium">
