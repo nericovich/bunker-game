@@ -230,7 +230,7 @@ export default function App() {
       )}
 
       {/* Main Container */}
-      <main className={`relative z-10 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 ${theme === 'christmas' ? 'pt-9' : ''}`}>
+      <main className={`relative z-10 flex-1 max-w-[1600px] mx-auto w-full px-4 sm:px-6 py-6 ${theme === 'christmas' ? 'pt-9' : ''}`}>
         {/* Active Game Display */}
         {!board ? (
           <div className="flex flex-col items-center justify-center py-24 text-slate-400 space-y-3">
