@@ -350,3 +350,8 @@ html:root[data-appearance] .bunker-appearance-toggle:focus-visible {
     font-size: 12px;
   }
 }
+
+/* Form controls need a stronger resting boundary than passive panel borders. */
+html:root[data-appearance] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), select, textarea):not([aria-invalid="true"]):not(:focus) {
+  border-color: var(--bunker-border-strong);
+}
