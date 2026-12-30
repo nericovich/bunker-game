@@ -3,6 +3,7 @@ import { GameTimer, Role, isTimerVisible } from '../types';
 import { Layers, BookOpen, Clock, RefreshCw, Radio, KeyRound, UserRound, DoorOpen } from 'lucide-react';
 import { useTheme } from '../themeContext';
 import { Garland } from './ChristmasDecor';
+import { AppearanceToggle } from './AppearanceToggle';
 
 interface HeaderProps {
   roomsEnabled: boolean;
@@ -59,7 +60,7 @@ export function Header({
   };
   return (
     <header className="sticky top-0 z-40 bg-slate-950/90 border-b border-slate-800/90 backdrop-blur-md">
-      <div className="game-header max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="game-header max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         {/* Brand */}
         <div className="flex items-center gap-2.5">
           {christmas ? <img width="40" height="40" src="/snowflake.svg" alt="" /> : <div className="w-9 h-9 rounded-xl bg-rose-600 flex items-center justify-center font-black text-white shadow-lg shadow-rose-950/50">
@@ -71,7 +72,7 @@ export function Header({
                 БУНКЕР <span className={christmas ? 'text-amber-200' : 'text-rose-500'}>{theme.brandAccent}</span>
               </span>
               {!christmas && <span className="px-1.5 py-0.2 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 hidden sm:inline-block">
-                v2.0
+                v3.0
               </span>}
             </div>
             {generationId && (
@@ -87,6 +88,7 @@ export function Header({
         <div className="order-last md:order-none w-full md:w-auto bg-slate-900 border border-slate-800 p-1 rounded-xl flex items-center gap-1 shadow-inner max-md:*:flex-1 max-md:*:justify-center">
           <button
             onClick={() => onSelectRole('player')}
+            aria-pressed={role === 'player'}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               role === 'player'
                 ? 'bg-rose-600 text-white shadow-md'
@@ -99,6 +101,7 @@ export function Header({
 
           <button
             onClick={() => onSelectRole('host')}
+            aria-pressed={role === 'host'}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
               role === 'host'
                 ? 'bg-rose-600 text-white shadow-md'
@@ -116,7 +119,8 @@ export function Header({
         </div>
 
         {/* Action Tools */}
-        <div className="header-tools flex items-center gap-1.5">
+        <div className="header-tools flex flex-wrap items-center justify-end gap-1.5 max-w-full">
+          <AppearanceToggle />
           {isHost ? (
             <button
               onClick={onToggleTimer}
